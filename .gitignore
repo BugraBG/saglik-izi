@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Gizli ayarlar (veritabanı şifresi vb.)
+.env
+
+# Üretilen veriler — seed ile her zaman yeniden üretilebilir
+ml/data/generated/
+*.csv
+
+# Eğitilmiş model dosyaları
+*.pkl
+*.joblib
+
+# Kaggle'dan indirilen ham veri setleri
+ml/data/kaggle/
+
+# Editör / sistem dosyaları
+.vscode/
+.idea/
+Thumbs.db

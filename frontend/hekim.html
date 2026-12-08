@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sağlık İzi – Hekim Karar Destek Paneli</title>
+  <meta name="theme-color" content="#0b3b42">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dash" data-page="hekim">
+  <header class="topbar">
+    <div class="logo"><img src="icons/icon.svg" alt="">Sağlık İzi <span class="role">| Hekim</span></div>
+
+    <nav class="tabs" aria-label="Hekim menüsü">
+      <a class="tab" href="#sorgu" data-gorunum="sorgu">Hasta sorgula</a>
+      <a class="tab" href="#ozet" data-gorunum="ozet">Hasta özeti</a>
+      <a class="tab" href="#randevular" data-gorunum="randevular">Randevular</a>
+    </nav>
+
+    <div class="actions">
+      <span class="pill-demo">Demo: sentetik veri</span>
+      <span class="doctor"><span class="avatar" aria-hidden="true">AK</span><span id="doktor-ad"></span></span>
+      <button type="button" class="btn btn-ghost" id="hasta-kapat" hidden>Hastayı kapat</button>
+      <a class="btn btn-ghost" href="ayarlar.html">Hesabım</a>
+      <button type="button" class="btn btn-ghost" id="cikis-btn">Çıkış</button>
+    </div>
+  </header>
+
+  <main class="dash-main">
+    <section id="gorunum-ozet" hidden>
+      <div class="card patient">
+        <div>
+          <h1 id="hasta-bas"></h1>
+          <p class="muted" id="hasta-bilgi"></p>
+        </div>
+        <a class="btn btn-primary" href="doktor-ozeti.html">Klinik özet (PDF)</a>
+        <div class="patient-score">
+          <div class="score" id="hasta-skor"></div>
+          <div class="muted small">Sağlık İzi Skoru</div>
+        </div>
+      </div>
+
+      <div class="clinical three">
+        <article class="card">
+          <h2>Aktif Tanılar</h2>
+          <ul class="list" id="h-tanilar"></ul>
+        </article>
+        <article class="card">
+          <h2>Aktif İlaçlar</h2>
+          <ul class="list" id="h-ilaclar"></ul>
+          <p class="allergy alert risk-high" id="h-alerji"></p>
+        </article>
+        <article class="card">
+          <h2>Soygeçmiş (yakınlık derecesi)</h2>
+          <ul class="list" id="h-aile"></ul>
+          <p class="muted small">Akrabaların kimliği ve ayrıntılı tanıları paylaşılmaz.</p>
+        </article>
+      </div>
+
+      <div class="clinical two">
+        <article class="card">
+          <h2>En Yüksek Riskler</h2>
+          <div id="h-riskler"></div>
+        </article>
+        <article class="card">
+          <h2>Yapay Zekâ Karar Destek Özeti</h2>
+          <p class="ai-box" id="h-ozet"></p>
+          <p><strong>Özet karar desteği amaçlıdır, klinik değerlendirmenin yerini almaz.</strong></p>
+          <p class="muted small">Prototipte bu metin kural tabanlı şablonlardan üretilir; bağlı bir yapay zekâ modeli yoktur.</p>
+        </article>
+      </div>
+
+      <article class="card" style="margin-top:1rem">
+        <h2>İlaç Güvenliği Uyarıları</h2>
+        <div class="stack" id="h-uyarilar"></div>
+      </article>
+
+      <article class="card" style="margin-top:1rem">
+        <h2>Laboratuvar İzlemi</h2>
+        <div class="table-wrap"><table id="tahlil-tablo"></table></div>
+        <form class="test-form" id="test-formu" novalidate>
+          <label>Parametre <select id="test-sec"></select></label>
+          <label>Yeni sonuç (Aralık 2026) <input id="test-deger" inputmode="decimal" autocomplete="off"></label>
+          <button type="submit" class="btn btn-primary">Sonuç gir (simülasyon)</button>
+          <button type="button" class="btn btn-ghost" id="test-sifirla">Eklenenleri kaldır</button>
+        </form>
+        <p class="muted small" id="test-durum" role="status"></p>
+      </article>
+
+      <h2 style="margin-top:1.5rem">Hastalığa Göre Tedavi Sonuçları</h2>
+      <div class="disease-grid" id="h-hastalik"></div>
+      <p class="muted small">Sentetik değerlerin tedavi öncesi/sonrası karşılaştırmasıdır; nedensellik göstermez ve tedavi önerisi değildir. Eşikler demo değerleridir. Yorumlar kural tabanlı şablonlardan üretilir; bağlı bir yapay zekâ modeli yoktur.</p>
+    </section>
+
+    <section id="gorunum-sorgu" hidden>
+      <article class="card lookup">
+        <h1>Hasta sorgula</h1>
+        <form id="sorgu-formu" class="test-form" novalidate>
+          <label>Hastanın T.C. kimlik no <input id="hasta-tc" inputmode="numeric" maxlength="11" autocomplete="off"></label>
+          <button type="submit" class="btn btn-primary">Hasta onayı iste</button>
+        </form>
+        <p class="muted small">Demo numaraları: 00000000045 veya 00000000082.</p>
+        <p id="sorgu-durum" role="status"></p>
+        <div id="onay-bekleme" class="alert risk-mid" hidden>
+          <h3>Hasta onayı bekleniyor</h3>
+          <p>Hasta, kendi panelinde talebi onaylayınca bilgiler açılır.</p>
+          <p class="small">Tek ekranda sunum için hastanın telefonunu canlandırın:</p>
+          <button type="button" class="btn btn-ghost" data-telefon="onayla">Demo: hasta onayladı</button>
+          <button type="button" class="btn btn-ghost" data-telefon="reddet">Demo: hasta reddetti</button>
+        </div>
+      </article>
+    </section>
+
+    <section id="gorunum-randevular" hidden>
+      <article class="card">
+        <h1>Randevular</h1>
+        <p class="muted">Hastanın simüle tarama ve kontrol takvimi.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Dönem</th><th scope="col">Hasta</th><th scope="col">İşlem</th><th scope="col">Durum</th></tr></thead>
+            <tbody id="h-randevu-tablo"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="disclaimer">Bu ekran sentetik bir hasta profiliyle hazırlanmış prototip görünümüdür. Sonuçlar istatistiksel risk analizidir, tıbbi teşhis değildir.</footer>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/api-service.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

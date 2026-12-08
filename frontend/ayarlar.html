@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sağlık İzi – Hesabım</title>
+  <meta name="theme-color" content="#0b3b42">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dash" data-page="ayarlar">
+  <header class="topbar">
+    <div class="logo"><img src="icons/icon.svg" alt="">Sağlık İzi</div>
+    <div class="actions">
+      <span class="pill-demo">Demo: sentetik veri</span>
+      <a class="btn btn-ghost" id="geri" href="dashboard.html">Panele dön</a>
+      <button type="button" class="btn btn-ghost" id="cikis-btn">Çıkış</button>
+    </div>
+  </header>
+
+  <div class="toast-area" id="bildirim" role="status" aria-live="polite"></div>
+
+  <main class="dash-main">
+    <h1>Hesabım ve ayarlar</h1>
+    <div class="settings">
+      <article class="card">
+        <h2>Kimlik bilgileri</h2>
+        <dl class="info" id="kimlik"></dl>
+        <p class="muted small" id="kimlik-not"></p>
+      </article>
+
+      <article class="card">
+        <h2>İletişim bilgileri</h2>
+        <p class="muted small">Demo: gerçek telefon veya e-posta girmeyin. Bilgiler yalnızca bu tarayıcıda saklanır.</p>
+        <form id="iletisim-formu" novalidate>
+          <label class="field">Cep telefonu <input name="telefon" type="tel" inputmode="tel" autocomplete="off"></label>
+          <label class="field">E-posta <input name="eposta" type="email" autocomplete="off"></label>
+          <label class="field">İl <input name="il" autocomplete="off"></label>
+          <div data-rol="birey">
+            <label class="field">Acil durumda aranacak kişi <input name="acilAd" autocomplete="off"></label>
+            <label class="field">Acil durum telefonu <input name="acilTel" type="tel" inputmode="tel" autocomplete="off"></label>
+          </div>
+          <p class="form-error" id="form-hata" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Bilgileri kaydet</button>
+        </form>
+      </article>
+
+      <article class="card" data-rol="birey">
+        <h2>Beden bilgilerim</h2>
+        <p class="muted small">Kendi beyanınızdır; risk hesabında henüz kullanılmaz.</p>
+        <form id="beden-formu" novalidate>
+          <label class="field">Kan grubu
+            <select name="kan">
+              <option value="">Bilmiyorum</option>
+              <option>A Rh+</option><option>A Rh−</option><option>B Rh+</option><option>B Rh−</option>
+              <option>AB Rh+</option><option>AB Rh−</option><option>0 Rh+</option><option>0 Rh−</option>
+            </select>
+          </label>
+          <label class="field">Boy (cm) <input name="boy" inputmode="numeric" autocomplete="off"></label>
+          <label class="field">Kilo (kg) <input name="kilo" inputmode="decimal" autocomplete="off"></label>
+          <p id="vki" role="status"></p>
+          <p class="form-error" id="beden-hata" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </form>
+      </article>
+
+      <article class="card">
+        <h2>Bildirimler</h2>
+        <p class="muted small">Tercihler kaydedilir; prototipte gerçek bildirim gönderilmez.</p>
+        <div id="bildirim-tercihleri"></div>
+      </article>
+
+      <article class="card">
+        <h2>Görünüm</h2>
+        <label class="join"><input type="checkbox" role="switch" class="switch" id="buyuk-yazi"> Büyük yazı</label>
+      </article>
+
+      <article class="card" data-rol="birey">
+        <h2>Gizlilik ve onaylar</h2>
+        <label class="join"><input type="checkbox" role="switch" class="switch" id="aile-katil"> Aile analizine katılıyorum</label>
+        <p class="muted small">Katılan, onay veren yakınlarının katkısını görür; hastalık grubu da onların hesabında kullanılabilir.</p>
+        <p id="hekim-erisim"></p>
+        <div class="button-row">
+          <button type="button" class="btn btn-ghost" id="indir">Verilerimi indir</button>
+          <button type="button" class="btn btn-danger" id="sil-btn">Verilerimi sil</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>Güvenlik</h2>
+        <p id="guvenlik"></p>
+      </article>
+    </div>
+  </main>
+
+  <dialog id="sil-dialog" aria-labelledby="sil-baslik">
+    <h2 id="sil-baslik">Verileriniz silinsin mi?</h2>
+    <p>Bu cihazdaki oturum, onay tercihleri, iletişim bilgileri ve eklediğiniz kayıtlar silinir.</p>
+    <form method="dialog" class="button-row">
+      <button class="btn btn-ghost" value="vazgec">Vazgeç</button>
+      <button class="btn btn-danger" value="sil">Verilerimi sil</button>
+    </form>
+  </dialog>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/api-service.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/hesap.js"></script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sağlık İzi – Birey paneli</title>
+  <meta name="theme-color" content="#0b3b42">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dash" data-page="dashboard">
+  <header class="topbar">
+    <div class="logo"><img src="icons/icon.svg" alt="">Sağlık İzi</div>
+
+    <div class="tabs" role="tablist" aria-label="Panel bölümleri">
+      <button type="button" class="tab" role="tab" id="tab-ozet" data-tab="ozet" aria-controls="panel-ozet">Özet</button>
+      <button type="button" class="tab" role="tab" id="tab-riskler" data-tab="riskler" aria-controls="panel-riskler">Riskler</button>
+      <button type="button" class="tab" role="tab" id="tab-ilaclar" data-tab="ilaclar" aria-controls="panel-ilaclar">İlaçlarım</button>
+      <button type="button" class="tab" role="tab" id="tab-tedavi" data-tab="tedavi" aria-controls="panel-tedavi">Tedavi takibi</button>
+      <button type="button" class="tab" role="tab" id="tab-taramalar" data-tab="taramalar" aria-controls="panel-taramalar">Taramalar</button>
+      <button type="button" class="tab" role="tab" id="tab-aile" data-tab="aile" aria-controls="panel-aile">Aile analizi</button>
+    </div>
+
+    <div class="actions">
+      <span class="pill-demo">Demo: sentetik veri</span>
+      <a class="btn btn-ghost" href="ayarlar.html">Hesabım</a>
+      <button type="button" class="btn btn-ghost" id="cikis-btn">Çıkış</button>
+      <button type="button" class="btn btn-delete" id="sil-btn" aria-label="Verilerimi Tek Dokunuşla Sil" title="Verilerimi Tek Dokunuşla Sil">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="toast-area" id="bildirim" role="status" aria-live="polite"></div>
+
+  <main class="dash-main">
+    <div class="who">
+      <h1 id="kisi-ad"></h1>
+      <span class="muted" id="kisi-bilgi"></span>
+      <a class="btn btn-primary summary-link" href="doktor-ozeti.html">Doktora götüreceğim özeti hazırla</a>
+    </div>
+
+    <div id="erisim-alani" aria-live="polite"></div>
+
+    <!-- Özet -->
+    <section id="panel-ozet" role="tabpanel" aria-labelledby="tab-ozet" class="overview">
+      <div class="span-all-ov" id="aile-bant"></div>
+
+      <article class="card c-score">
+        <h2>Sağlık İzi Skoru</h2>
+        <div class="score-head">
+          <div class="score"><span id="skor"></span> <small>/ 100</small></div>
+          <div>
+            <span class="badge chip-delta" id="skor-degisim"></span>
+            <div class="muted small">son 3 ayda</div>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="trend-grafik" role="img"></canvas></div>
+      </article>
+
+      <article class="card c-systems">
+        <h2>Vücut Sistemlerine Göre Risk</h2>
+        <div id="ozet-sistemler"></div>
+      </article>
+
+      <article class="card c-third">
+        <h2>İlaç Uyarıları</h2>
+        <div class="stack" id="ozet-uyarilar"></div>
+      </article>
+
+      <article class="card c-third">
+        <h2>Yaklaşan Taramalar</h2>
+        <ul class="list" id="ozet-taramalar"></ul>
+      </article>
+
+      <article class="card c-third">
+        <h2>Skoru Etkileyen Faktörler</h2>
+        <div class="factor-box"><canvas id="faktor-grafik" role="img"></canvas></div>
+        <ul class="list legend" id="faktor-liste"></ul>
+      </article>
+    </section>
+
+    <!-- Riskler -->
+    <section id="panel-riskler" role="tabpanel" aria-labelledby="tab-riskler" class="grid" hidden>
+      <article class="card span-all">
+        <h2>Dikkat etmeniz gerekenler</h2>
+        <div class="stack" id="dikkat-listesi"></div>
+        <p class="muted small">Genel farkındalık bilgisidir; teşhis veya tedavi önerisi değildir.</p>
+      </article>
+      <article class="card">
+        <h2>Vücudumdaki riskler</h2>
+        <div id="risk-sistemler"></div>
+      </article>
+      <article class="card">
+        <h2>Hastalıklarım</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Hastalık</th><th scope="col">Süresi</th></tr></thead>
+            <tbody id="tani-tablo"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- İlaçlarım -->
+    <section id="panel-ilaclar" role="tabpanel" aria-labelledby="tab-ilaclar" class="grid" hidden>
+      <article class="card">
+        <h2>Kullandığım ilaçlar</h2>
+        <ul class="list" id="ilac-liste"></ul>
+        <h3 style="margin-top:1rem">Alerjiler</h3>
+        <p id="alerji-liste"></p>
+      </article>
+      <article class="card">
+        <h2>Uyarılar</h2>
+        <div class="stack" id="ilac-uyarilar"></div>
+      </article>
+      <article class="card span-all">
+        <h2>Simüle ilaç ekle</h2>
+        <p class="muted small">Bir ilacı işaretlediğinizde uyarılar anında yenilenir. Bu küçük bir demo kural setidir; uyarı çıkmaması ilacın güvenli olduğu anlamına gelmez.</p>
+        <div class="choice-grid" id="ilac-katalog"></div>
+      </article>
+    </section>
+
+    <!-- Tedavi takibi -->
+    <section id="panel-tedavi" role="tabpanel" aria-labelledby="tab-tedavi" class="stack" hidden>
+      <article class="card">
+        <h2>Hastalığa göre tedavi ve sonuçlar</h2>
+        <p id="yanit-ozet"></p>
+        <p class="muted small">Sonuçlar tedaviden önceki ve sonraki sentetik değerlerin karşılaştırmasıdır; değişimin ilaçtan kaynaklandığını kanıtlamaz. Yorumlar kural tabanlıdır. İlacınızı hekiminize danışmadan başlamayın, bırakmayın veya değiştirmeyin.</p>
+      </article>
+      <div class="disease-grid" id="hastalik-kartlari"></div>
+      <article class="card">
+        <h2>Test sonuçları</h2>
+        <div class="table-wrap"><table id="tahlil-tablo"></table></div>
+        <div class="test-form">
+          <label>Grafikte gösterilen test <select id="test-sec"></select></label>
+        </div>
+        <div class="chart-box"><canvas id="test-grafik" role="img"></canvas></div>
+      </article>
+    </section>
+
+    <!-- Taramalar -->
+    <section id="panel-taramalar" role="tabpanel" aria-labelledby="tab-taramalar" hidden>
+      <article class="card">
+        <h2>Tarama ve kontrol takvimi</h2>
+        <ul class="list" id="tum-taramalar"></ul>
+      </article>
+    </section>
+
+    <!-- Aile ağacı -->
+    <section id="panel-aile" role="tabpanel" aria-labelledby="tab-aile" class="stack" hidden>
+      <article class="card">
+        <h2>Aile analizi</h2>
+        <label class="join">
+          <input type="checkbox" role="switch" class="switch" id="aile-katil">
+          <strong>Aile analizine katılıyorum</strong>
+        </label>
+        <p id="aile-durum" aria-live="polite"></p>
+        <ul>
+          <li>Katılırsanız onay veren yakınlarınız risk hesabınıza eklenir.</li>
+          <li>Sizin hastalık grubunuz da aile analizine katılan onaylı yakınlarınızın hesabında kullanılabilir.</li>
+          <li>Kimin onay verdiği ve kimin hangi hastalığı olduğu gösterilmez; yalnızca akrabalık derecesi görünür. Akraba sayısı azsa yine de tahmin edilebilir.</li>
+          <li>Katılmazsanız kendi kayıtlarınızı ve kişisel riskinizi eksiksiz görürsünüz.</li>
+          <li>Onayınızı istediğiniz zaman geri alabilirsiniz.</li>
+        </ul>
+        <p class="muted small">Her yakınınız onayını yalnızca kendi hesabından verir veya geri alır.</p>
+      </article>
+      <div class="degrees" id="soy-agaci"></div>
+    </section>
+  </main>
+
+  <dialog id="sil-dialog" aria-labelledby="sil-baslik">
+    <h2 id="sil-baslik">Verileriniz silinsin mi?</h2>
+    <p>Bu cihazdaki oturumunuz, rıza kaydınız, aile onayı tercihleriniz, eklediğiniz ilaçlar ve tarama işaretleriniz kalıcı olarak silinir. Giriş ekranına dönersiniz.</p>
+    <form method="dialog" style="display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end">
+      <button class="btn btn-ghost" value="vazgec">Vazgeç</button>
+      <button class="btn btn-danger" value="sil">Verilerimi sil</button>
+    </form>
+  </dialog>
+
+  <footer class="disclaimer">Bu ekran sentetik bir hasta profiliyle hazırlanmış prototip görünümüdür. Sonuçlar istatistiksel risk analizidir, tıbbi teşhis değildir.</footer>
+
+  <script src="js/vendor/chart.umd.min.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/api-service.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

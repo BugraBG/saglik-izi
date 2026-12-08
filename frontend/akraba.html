@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sağlık İzi – Aile onayı</title>
+  <meta name="theme-color" content="#0b3b42">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dash" data-page="akraba">
+  <header class="topbar">
+    <div class="logo"><img src="icons/icon.svg" alt="">Sağlık İzi</div>
+    <div class="actions">
+      <span class="pill-demo">Demo: sentetik veri</span>
+      <button type="button" class="btn btn-ghost" id="cikis-btn">Çıkış</button>
+    </div>
+  </header>
+  <main class="dash-main lookup">
+    <h1>Aile onayı</h1>
+    <p class="muted" id="akraba-baslik"></p>
+    <article class="card">
+      <h2>Kayıtlı hastalıklarım</h2>
+      <ul id="akraba-kayit"></ul>
+      <p class="muted small">Bunu yalnızca siz görürsünüz.</p>
+    </article>
+    <article class="card" style="margin-top:1rem">
+      <label class="join">
+        <input type="checkbox" role="switch" class="switch" id="akraba-onay">
+        <strong>Bilgim yakınımın risk analizinde kullanılsın</strong>
+      </label>
+      <p id="akraba-durum" role="status"></p>
+      <p class="muted small">Yakınınız adınızla tanınızı görmez, yalnızca kendi riskine etkisini görür. Yakınınızın doktoru, hasta izin verirse hastalık grubunu ve yakınlık derecesini görebilir. Yakın sayısı azsa kim olduğunuz tahmin edilebilir.</p>
+    </article>
+  </main>
+  <footer class="disclaimer">Bu ekran sentetik bir profille hazırlanmış prototip görünümüdür; tıbbi teşhis değildir.</footer>
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

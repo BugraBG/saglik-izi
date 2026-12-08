@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sağlık İzi – Hekim girişi</title>
+  <meta name="theme-color" content="#0b3b42">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="login-page" data-page="hekim-giris">
+  <div class="demo-badge" role="note">Demo: sentetik veri</div>
+
+  <main class="login">
+    <header class="login-hero">
+      <h1>Sağlık İzi | Hekim</h1>
+      <p>Hastane kullanımı için klinik karar destek paneli.</p>
+    </header>
+
+    <nav class="login-switch" aria-label="Giriş türü">
+      <a href="index.html">Kullanıcı girişi</a>
+      <a href="hekim-giris.html" aria-current="page">Doktor (yetkili) girişi</a>
+    </nav>
+
+    <section class="card login-card" aria-label="Doktor girişi">
+      <form id="hekim-formu" novalidate>
+        <label class="field" for="sicil">Sicil numarası <input id="sicil" autocomplete="off"></label>
+        <label class="field" for="parola">Parola <input id="parola" type="password" autocomplete="off"></label>
+        <p class="small muted">Demo hesabı: DR-1001 / demo1234. Gerçek parola girmeyin.</p>
+        <p class="form-error" id="hekim-hata" role="alert"></p>
+        <label class="check">
+          <input type="checkbox" id="onay-gizlilik">
+          <span>Hasta verilerine yalnızca sağlık hizmeti amacıyla ve hasta onayıyla erişeceğimi kabul ediyorum</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="hekim-giris-btn" disabled>Giriş yap</button>
+      </form>
+    </section>
+
+    <p class="login-foot">Gerçek bir hastane sistemi bağlantısı yoktur; giriş simülasyondur.</p>
+  </main>
+
+  <noscript><p class="noscript">Bu prototip için JavaScript açık olmalıdır.</p></noscript>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/api-service.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

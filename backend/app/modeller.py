@@ -74,6 +74,15 @@ class Alerji(Base):
     ad: Mapped[str] = mapped_column(String(120))
 
 
+class GizliHastalik(Base):
+    """SENTETİK GERÇEK: kişide olan ama TEŞHİS EDİLMEMİŞ hastalık (tanı kodu ve ilacı yok, tahlilleri gösteriyor).
+    Yalnızca yapay zekâ modelinin değerlendirilmesi içindir; hiçbir API uç noktası bu tabloyu döndürmez."""
+    __tablename__ = "gizli_hastalik"
+
+    kisi_id: Mapped[str] = mapped_column(ForeignKey("kisi.id", ondelete="CASCADE"), primary_key=True)
+    hastalik: Mapped[str] = mapped_column(String(20), primary_key=True)   # hipertansiyon / diyabet
+
+
 class Erisim(Base):
     """Hekimin hasta kayıtlarına erişim talebi. Her hastada en fazla bir güncel talep vardır
     (yeni talep eskisinin yerine geçer). durum: bekliyor / onaylandi / reddedildi"""

@@ -3,8 +3,11 @@
 Kurallar (tanı eşikleri klinik kılavuzlardan, normal değer ortalamaları STEPS 2017'den):
   * Hipertansiyon: tedavisiz ≥140/90; ilaçla kontrol altına iner. Hastalığı yoksa <140/90.
   * Diyabet: HbA1c ≥6,5; ilaçla ~7'ye iner. Yoksa <6,5 (yaşla hafif artar; STEPS Tablo 51 ort. 5,4–6,5).
+    Açlık şekeri: diyabeti olmayanda <126 (STEPS: genel ortalama 97,8 mg/dl, %7,9'unda 110–126 arası);
+    diyabette HbA1c'den hesaplanan ortalama şekerin (ADAG: 28,7×HbA1c − 46,7) biraz altında (YAKLAŞIM:
+    açlık değeri gün içi ortalamadan düşüktür; −15 mg/dl alındı) ve en az 126.
   * Hiperlipidemi: total kolesterol ≥190; statinle düşer. Yoksa <190, ortalama STEPS Tablo 53'ten.
-    LDL = TK − HDL − TG/5 (Friedewald formülü).
+    Trigliserid ortalaması STEPS Tablo 55'ten (yaş grubu × cinsiyet). LDL = TK − HDL − TG/5 (Friedewald).
   * Hipotiroidi: TSH yüksek; levotiroksinle normale iner.
   * İlaç yan etkileri: ACE inhibitörü/ARB potasyumu hafif yükseltir; statin ALT'yi hafif artırır.
 İlaç kullanan kişinin İLK tahlili tedavi öncesidir; sonraki tahlillerde değer hedefe doğru iner
@@ -17,8 +20,9 @@ from veri.demo_kisiler import BUGUN
 
 TOHUM = 2030
 
-# STEPS 2017 Tablo 53: total kolesterol ortalaması (mg/dl), yaş grubu × cinsiyet
-TK_ORTALAMA = {"male": [137.8, 160.4, 168.1, 164.4, 156.9], "female": [141.8, 163.4, 189.5, 191.2, 192.0]}
+# STEPS 2017, yaş grubu (15-29, 30-44, 45-59, 60-69, 70+) × cinsiyet ortalamaları (mg/dl)
+TK_ORTALAMA = {"male": [137.8, 160.4, 168.1, 164.4, 156.9], "female": [141.8, 163.4, 189.5, 191.2, 192.0]}  # Tablo 53
+TG_ORTALAMA = {"male": [109.9, 137.1, 143.1, 144.0, 116.4], "female": [87.7, 112.2, 145.8, 141.4, 135.6]}   # Tablo 55
 ACE_ARB = {"Ramipril", "Valsartan"}
 STATIN = {"Atorvastatin", "Rosuvastatin"}
 
@@ -60,8 +64,8 @@ def kisi_tahlilleri(zar, cinsiyet, yas, obez, hastaliklar: set, ilaclar: set) ->
     else:
         a1c0 = a1c1 = min(max(zar.gauss(5.3 + 0.008 * (yas - 15) + (0.2 if obez else 0), 0.3), 4.5), 6.3)
 
-    hdl = max(zar.gauss(41 if erkek else 51, 9), 22)
-    tg = max(zar.gauss(150 if obez else 120, 45), 45)
+    hdl = max(zar.gauss(41 if erkek else 51, 9), 22)    # STEPS: HDL ortalaması E 40,5 / K 51,2
+    tg = max(zar.gauss(TG_ORTALAMA[cinsiyet][_bant(yas)] + (25 if obez else -5), 40), 40)
     if "hiperlipidemi" in hastaliklar:
         tk0 = max(zar.gauss(228, 22), 191)
         tk1 = zar.gauss(172, 15) if tedavili("hiperlipidemi", *STATIN) else tk0
@@ -77,7 +81,9 @@ def kisi_tahlilleri(zar, cinsiyet, yas, obez, hastaliklar: set, ilaclar: set) ->
     kre = max(zar.gauss(0.95 if erkek else 0.74, 0.12) + max(yas - 40, 0) * 0.003, 0.45)
     k_ = zar.gauss(4.3, 0.3)
     alt = max(zar.gauss(26 if erkek else 19, 8) + (6 if obez else 0), 7)
-    dvit = min(max(zar.gauss(18 if erkek else 16, 8), 4), 60)   # Türkiye'de D vitamini eksikliği yaygın
+    # D vitamini: kaynaklı bir Türkiye dağılımı eklenmedi; düşük düzeyler yaygın kabul edilerek
+    # ortalama 16-18 ng/ml VARSAYILDI (raporda varsayım olarak belirtilmeli).
+    dvit = min(max(zar.gauss(18 if erkek else 16, 8), 4), 60)
     tsh_bak = "hipotiroidi" in hastaliklar or zar.random() < .3
     dvit_bak = zar.random() < .4
 
@@ -87,9 +93,13 @@ def kisi_tahlilleri(zar, cinsiyet, yas, obez, hastaliklar: set, ilaclar: set) ->
         tk = g(tk0, tk1) + zar.gauss(0, 6)
         hdl_i, tg_i = hdl + zar.gauss(0, 3), max(tg + zar.gauss(0, 15), 40)
         a1c = g(a1c0, a1c1) + zar.gauss(0, 0.15)
+        if "diyabet" in hastaliklar:
+            glukoz = max(28.7 * a1c - 46.7 - 15 + zar.gauss(0, 10), 126 if i == 0 else 95)
+        else:
+            glukoz = min(max(zar.gauss(88 + 0.15 * (yas - 15) + (4 if obez else 0), 12), 65), 125)
         olcum = {
             "sbp": g(sbp0, sbp1) + zar.gauss(0, 4), "dbp": g(dbp0, dbp1) + zar.gauss(0, 3),
-            "hba1c": a1c, "glukoz": 28.7 * a1c - 46.7 + zar.gauss(0, 8),   # HbA1c → ortalama şeker (ADAG)
+            "hba1c": a1c, "glukoz": glukoz,
             "tk": tk, "hdl": hdl_i, "tg": tg_i, "ldl": max(tk - hdl_i - tg_i / 5, 30),
             "kre": kre + zar.gauss(0, 0.04),
             "k": k_ + (0.15 * i if ilaclar & ACE_ARB else 0) + zar.gauss(0, 0.1),

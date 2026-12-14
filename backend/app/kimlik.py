@@ -1,8 +1,7 @@
 """Giriş: simüle e-Devlet (OAuth 2.0 yetkilendirme kodu akışı) ve demo hekim girişi.
 
-Benzetme: sinema bileti. Gişede kimliğini gösterirsin (authorize → kod), kodu bilete çevirirsin
-(token → erişim belirteci). Sonra salona girerken yalnızca bileti gösterirsin
-(her istekte "Authorization: Bearer <belirteç>" başlığı).
+Akış: authorize (T.C. doğrulanır → tek kullanımlık, kısa ömürlü kod) → token (kod → erişim belirteci).
+Sonraki isteklerde belirteç "Authorization: Bearer <belirteç>" başlığıyla gönderilir.
 
 Gerçek e-Devlet bağlantısı YOKTUR; T.C. kimlik no yalnızca sentetik kayıtlarda aranır.
 Belirteçler bellekte tutulur: sunucu yeniden başlarsa herkes yeniden giriş yapar (demo için yeterli).
@@ -42,7 +41,16 @@ _kodlar: dict[str, tuple[str, float]] = {}    # kod → (kişi, son geçerlilik)
 _belirtecler: dict[str, Kimlik] = {}
 
 
+def _temizle() -> None:
+    simdi = time.time()
+    for kod in [k for k, (_, bitis) in _kodlar.items() if bitis < simdi]:
+        del _kodlar[kod]
+    for b in [b for b, k in _belirtecler.items() if k.bitis < simdi]:
+        del _belirtecler[b]
+
+
 def _belirtec_ver(k: Kimlik) -> str:
+    _temizle()
     belirtec = secrets.token_urlsafe(32)
     _belirtecler[belirtec] = k
     return belirtec
@@ -64,6 +72,23 @@ def hekim_gerekli(k: Kimlik | None = Depends(kimlik_al)) -> Kimlik:
     if not k or k.rol != "hekim":
         raise HTTPException(403, detail="Bu işlem için hekim girişi gerekir.")
     return k
+
+
+def giris_gerekli(k: Kimlik | None = Depends(kimlik_al)) -> Kimlik:
+    if not k:
+        raise HTTPException(401, detail="Bu işlem için giriş yapmanız gerekir.")
+    return k
+
+
+def yalniz_kendisi(hasta_id: str, k: Kimlik) -> None:
+    """İşlemi yalnızca kişinin kendisi yapabilir (ör. kendi onayını değiştirmek)."""
+    if k.rol != "birey" or k.kisi_id != hasta_id:
+        raise HTTPException(403, detail="Bu işlemi yalnızca kişinin kendisi yapabilir.")
+
+
+def kendisi_ya_da_hekim(hasta_id: str, k: Kimlik) -> None:
+    if not (k.rol == "hekim" or k.kisi_id == hasta_id):
+        raise HTTPException(403, detail="Bu kayda erişim yetkiniz yok.")
 
 
 def _tc_ile_bul(db: Session, tc: str) -> Kisi:

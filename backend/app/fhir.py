@@ -1,10 +1,10 @@
 """Veritabanı satırlarını HL7 FHIR R4 JSON'a çevirir.
 
-Benzetme: veritabanı kendi dilinde konuşur (tablolar), e-Nabız ise FHIR dilinde.
-Bu dosya tercümandır. Alan adları frontend/API-SOZLESMESI.md ile uyumludur.
+Alan adları frontend/API-SOZLESMESI.md ile uyumludur. Kodlama sistemleri: ICD-10 (tanı),
+LOINC (tahlil), UCUM (birim), HL7 terminology (durum kodları).
 """
 from .modeller import Alerji, Ilac, Kisi, Tahlil, Tani
-from .testler import TESTLER
+from .testler import TESTLER, UCUM
 
 ICD10 = "http://hl7.org/fhir/sid/icd-10"
 SENTETIK_ETIKET = {"meta": {"tag": [{"system": "https://saglikizi.demo/etiket", "code": "sentetik",
@@ -85,13 +85,13 @@ def tahlil(t: Tahlil) -> dict:
                  "text": ad},
         "subject": {"reference": f"Patient/{t.kisi_id}"},
         "effectiveDateTime": t.tarih.isoformat(),
-        "valueQuantity": {"value": t.deger, "unit": birim, "system": "http://unitsofmeasure.org"},
+        "valueQuantity": {"value": t.deger, "unit": birim, "system": "http://unitsofmeasure.org", "code": UCUM[birim]},
     }
     aralik = {}
     if alt is not None:
-        aralik["low"] = {"value": alt, "unit": birim}
+        aralik["low"] = {"value": alt, "unit": birim, "system": "http://unitsofmeasure.org", "code": UCUM[birim]}
     if ust is not None:
-        aralik["high"] = {"value": ust, "unit": birim}
+        aralik["high"] = {"value": ust, "unit": birim, "system": "http://unitsofmeasure.org", "code": UCUM[birim]}
     if aralik:
         kaynak["referenceRange"] = [aralik]
         if (alt is not None and t.deger < alt) or (ust is not None and t.deger > ust):
@@ -115,6 +115,8 @@ def aile_oykusu(hasta_id: str, derece: int, onayli: bool, icd_kodlari: list[str]
     if onayli:
         kaynak["condition"] = [{"code": {"coding": [{"system": ICD10, "code": k}]}} for k in icd_kodlari]
     else:
+        # "withheld" FamilyMemberHistory'ye özgü history-absent-reason sistemindedir (data-absent-reason'da yok)
         kaynak["dataAbsentReason"] = {"coding": [{
-            "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason", "code": "withheld"}]}
+            "system": "http://terminology.hl7.org/CodeSystem/history-absent-reason", "code": "withheld",
+            "display": "Information Withheld"}]}
     return kaynak

@@ -5,11 +5,14 @@
 
 Sütunlar:
   yas, erkek (1/0), bki, sigara (1/0)
-  kendi_<hastalık>      : kişinin kendisinde o hastalık var mı (1/0)  → hem hedef hem diğer modellere girdi
+  kendi_<hastalık>      : kişide o hastalığın TANI kaydı var mı (1/0). Teşhis edilmemiş hastalıklar burada 0'dır;
+                          gerçek durum backend'deki gizli_hastalik tablosundadır (model değerlendirmesi için).
   aile1_<hastalık>      : 1. derece akrabalardan kaçında var (anne, baba, kardeş, çocuk)
   aile2_<hastalık>      : 2. derece (dede, nine, amca, hala, teyze, dayı, torun)
   aile3_<hastalık>      : 3. derece (kuzen)
 GİZLİLİK: yalnızca aile analizine katılmayı ONAYLAMIŞ akrabalar sayılır (API'deki kuralın aynısı).
+Satırlar yalnızca YAŞAYAN kohort kişileridir (demo ve vefat etmiş kişiler eğitime girmez);
+vefat etmiş akrabaların hastalıkları ise aile öyküsü olarak sayılır.
 """
 import sys
 from collections import defaultdict
@@ -69,6 +72,8 @@ def tablo_olustur() -> pd.DataFrame:
     for uyeler in aileler.values():
         agac = {k.id: (k.anne_id, k.baba_id) for k in uyeler}
         for k in uyeler:
+            if k.vefat:
+                continue
             satir = {"id": k.id, "yas": yas(k.dogum_tarihi), "erkek": int(k.cinsiyet == "male"),
                      "bki": k.bki, "sigara": int(bool(k.sigara))}
             for h in HASTALIK_KODU:

@@ -6,9 +6,11 @@ Sabit tohum (seed) kullanılır: her çalıştırmada AYNI sahte insanlar çıka
 İki aşama:
   1) İnsanlar ve aileler üretilir (yaş, cinsiyet, isim, soy ağacı, kilo, sigara).
   2) Hastalıklar dağıtılır. Hastalık ihtimali; yaşa, cinsiyete, anne-babada aynı hastalığın
-     olmasına, obeziteye ve sigaraya bağlıdır. Bu çarpanlar oranları kaydırdığı için fabrika
-     TERMOSTAT gibi çalışır: dağıt → her yaş/cinsiyet grubunda ölç → hedefe göre ihtimali
-     artır/azalt → tekrar dağıt. Hedefler: veri/hedefler.py (kaynaklar: docs/veri-kaynaklari.md).
+     olmasına, obeziteye ve sigaraya bağlıdır. Bu çarpanlar oranları kaydırdığı için yinelemeli
+     oransal kalibrasyon yapılır: dağıt → her yaş/cinsiyet grubunda ölç → taban olasılığı
+     hedef/ölçülen oranıyla çarp → tekrar dağıt. Hedefler: veri/hedefler.py
+     (kaynaklar: docs/veri-kaynaklari.md).
+  3) Yaşayan 15+ yaş herkes için hastalık ve ilaçlarla tutarlı tahliller üretilir (veri/tahliller.py).
 Gerçek kişi verisi KULLANILMAZ.
 """
 import math
@@ -17,17 +19,17 @@ from datetime import date, timedelta
 
 from sqlalchemy import func, insert, select
 
-from app.modeller import Alerji, Ilac, Kisi, Tahlil, Tani
+from app.modeller import Alerji, GizliHastalik, Ilac, Kisi, Tahlil, Tani
 from app.veritabani import Base, SessionLocal, engine
 from veri.demo_kisiler import BUGUN, demo_kayitlari
-from veri.hedefler import BANTLAR, COCUK_ASTIM, HEDEFLER, bant, hedefleri_coz
+from veri.hedefler import BANTLAR, COCUK_ASTIM, HEDEFLER, TESHIS_ORANI, bant, hedefleri_coz
 from veri.isimler import ad_sec, soyad_sec
 from veri.tahliller import demo_tahlilleri, tahlil_uret
 
 TOHUM = 2026
 HEDEF_KISI = 10_000
 ILK_NO = 10_000          # kohort kimlikleri SNT-10000'den başlar (demo kişiler 0001–0999 arası)
-TUR_SAYISI = 12          # termostatın kaç tur ayar yapacağı
+TUR_SAYISI = 12          # kalibrasyon yineleme sayısı
 
 # İnsanlar ve hastalıklar AYRI zar kullanır: hastalıkları yeniden dağıtmak insanları değiştirmesin
 rnd = random.Random(TOHUM)
@@ -203,7 +205,7 @@ def olc(ozellik, hastaliklari) -> dict:
 
 
 def kalibre_et(ozellik, hedef) -> tuple[dict, dict]:
-    """Termostat: her turda taban = taban × (hedef / gerçekleşen)."""
+    """Yinelemeli oransal kalibrasyon: her turda taban = taban × (hedef / gerçekleşen)."""
     taban = {(a, c, b): hedef[a][(c, b)] for a in HASTALIKLAR for c in ("male", "female")
              for b in range(len(BANTLAR))}
     for tur in range(TUR_SAYISI):
@@ -220,14 +222,27 @@ def kalibre_et(ozellik, hedef) -> tuple[dict, dict]:
     return taban, hastalik_dagit(ozellik, taban)
 
 
-def kayitlari_yaz(ozellik, hastaliklari):
-    """Tanı, ilaç ve alerji satırları (kendi zarıyla) + kişi → ilaç adları (tahliller için)."""
+def teshis_ayir(ozellik, hastaliklari) -> dict[str, set[str]]:
+    """Gerçekte hipertansiyonu/diyabeti olanların bir kısmı teşhis edilmemiştir (STEPS oranları:
+    hedefler.TESHIS_ORANI). Dönüş: kişi → teşhis EDİLMEMİŞ hastalıklar."""
+    zar = random.Random(TOHUM + 4)
+    gizli: dict[str, set[str]] = {}
+    for kid, cinsiyet, *_ in ozellik:
+        for anahtar, oran in TESHIS_ORANI.items():
+            if anahtar in hastaliklari[kid] and zar.random() >= oran[cinsiyet]:
+                gizli.setdefault(kid, set()).add(anahtar)
+    return gizli
+
+
+def kayitlari_yaz(ozellik, hastaliklari, gizli):
+    """Tanı, ilaç ve alerji satırları (kendi zarıyla) + kişi → ilaç adları (tahliller için).
+    Teşhis edilmemiş hastalığın tanı kaydı ve ilacı yazılmaz."""
     zar = random.Random(TOHUM + 2)
     tanilar, ilaclar, alerjiler = [], [], []
     ilac_adlari: dict[str, set[str]] = {}
     for kid, *_ in ozellik:
         for anahtar in HASTALIKLAR:            # sabit sıra → tekrar üretilebilir
-            if anahtar not in hastaliklari[kid]:
+            if anahtar not in hastaliklari[kid] or anahtar in gizli.get(kid, ()):
                 continue
             kod, ad = HASTALIKLAR[anahtar]
             tanilar.append({"kisi_id": kid, "icd_kodu": kod, "ad": ad})
@@ -280,10 +295,13 @@ def calistir():
         aile_no += 1
 
     hedef = hedefleri_coz([(c, y) for _, c, y, *_, vefat in u.ozellik if not vefat])
-    print(f"Termostat {TUR_SAYISI} tur ayar yapıyor...")
-    _, hastaliklari = kalibre_et(u.ozellik, hedef)
-    tanilar, ilaclar, alerjiler, ilac_adlari = kayitlari_yaz(u.ozellik, hastaliklari)
+    print(f"Kalibrasyon: {TUR_SAYISI} yineleme...")
+    _, hastaliklari = kalibre_et(u.ozellik, hedef)       # GERÇEK hastalıklar (ölçüm veya ilaç)
+    gizli = teshis_ayir(u.ozellik, hastaliklari)          # bunların teşhis edilmemiş olanları
+    tanilar, ilaclar, alerjiler, ilac_adlari = kayitlari_yaz(u.ozellik, hastaliklari, gizli)
+    # Tahliller gerçek hastalığa göre üretilir: teşhis edilmemiş kişinin ilacı yoktur → değerleri yüksek kalır
     tahliller = tahlil_uret(u.ozellik, hastaliklari, ilac_adlari)
+    gizli_satirlar = [{"kisi_id": kid, "hastalik": h} for kid, hs in gizli.items() for h in sorted(hs)]
 
     print("Tablolar sıfırdan kuruluyor...")
     Base.metadata.drop_all(engine)
@@ -295,13 +313,25 @@ def calistir():
         db.execute(insert(Ilac), d_ilac + ilaclar)
         db.execute(insert(Alerji), d_alerji + alerjiler)
         db.execute(insert(Tahlil), demo_tahlilleri() + tahliller)
+        db.execute(insert(GizliHastalik), gizli_satirlar)
 
     with SessionLocal() as db:
         say = lambda m: db.scalar(select(func.count()).select_from(m))
         print(f"Yazıldı: {say(Kisi)} kişi ({len(d_kisi)} demo + {len(u.kisiler)} kohort, "
               f"{aile_no - 100} aile), {say(Tani)} tanı, {say(Ilac)} ilaç, {say(Alerji)} alerji, "
-              f"{say(Tahlil)} tahlil sonucu")
+              f"{say(Tahlil)} tahlil sonucu, {say(GizliHastalik)} teşhis edilmemiş hastalık")
     kalibrasyon_raporu(u.ozellik, hastaliklari, hedef, u.kisiler)
+    teshis_raporu(u.ozellik, hastaliklari, gizli)
+
+
+def teshis_raporu(ozellik, hastaliklari, gizli):
+    print("\nTeşhis oranı (yaşayan 15+; gerçekte hastalığı olanlardan tanı almış olanlar):")
+    for anahtar, oran in TESHIS_ORANI.items():
+        for c, ck in (("male", "E"), ("female", "K")):
+            hasta = [kid for kid, cc, yas, *_, vefat in ozellik
+                     if cc == c and yas >= 15 and not vefat and anahtar in hastaliklari[kid]]
+            tanili = sum(anahtar not in gizli.get(kid, ()) for kid in hasta)
+            print(f"  {anahtar:<14} {ck}: %{tanili / len(hasta) * 100:4.1f}  (STEPS %{oran[c] * 100:.1f})")
 
 
 if __name__ == "__main__":

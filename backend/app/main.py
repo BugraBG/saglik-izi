@@ -1,21 +1,27 @@
 """Sağlık İzi API'si.
 
 Çalıştırma (backend klasöründe):
-    python -m uvicorn app.main:app --port 8000 --reload
+    python -m uvicorn app.main:app --port 8000
+(Windows'ta --reload takılabiliyor; kod değişince sunucuyu elle yeniden başlatın.)
+
+GÜVENLİK DURUMU: giriş, hekim araması, onay ve erişim uç noktaları bilet ister. FHIR veri uç noktaları
+(/mock/enabiz/..., /mock/edevlet/soyagaci) henüz bilet İSTEMEZ: hekimin hangi hastayı görebileceği
+erişim tasarımı kararına bağlı (frontend'de "hasta onayı" akışı). Karar sonrası açılacak.
 Belgeler: http://localhost:8000/docs
 """
 from datetime import datetime
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import fhir, kimlik
 from .akrabalik import derece
-from .testler import TESTLER
+from .kimlik import Kimlik, giris_gerekli, hekim_gerekli, kendisi_ya_da_hekim, yalniz_kendisi
 from .modeller import Alerji, Erisim, Ilac, Kisi, Tahlil, Tani
+from .testler import TESTLER
 from .veritabani import oturum_al
 
 app = FastAPI(
@@ -127,7 +133,8 @@ class AileOnayi(BaseModel):
 
 
 @app.get("/api/onay/aile/{hasta_id}", response_model=AileOnayi)
-def aile_onayi_oku(hasta_id: str, db: Session = Depends(oturum_al)):
+def aile_onayi_oku(hasta_id: str, db: Session = Depends(oturum_al), k: Kimlik = Depends(giris_gerekli)):
+    kendisi_ya_da_hekim(hasta_id, k)
     kisi = db.get(Kisi, hasta_id)
     if not kisi:
         raise HTTPException(404, detail=f"Hasta bulunamadı: {hasta_id}")
@@ -135,9 +142,11 @@ def aile_onayi_oku(hasta_id: str, db: Session = Depends(oturum_al)):
 
 
 @app.put("/api/onay/aile/{hasta_id}", response_model=AileOnayi)
-def aile_onayi_kaydet(hasta_id: str, onay: AileOnayi, db: Session = Depends(oturum_al)):
-    """Kişi aile analizine katılır ya da ayrılır. Ayrılırsa hastalıkları akrabalarına gösterilmez,
-    akrabalarınınkini de göremez. (Giriş eklenince yalnızca kişinin kendisi değiştirebilecek: madde 3c.)"""
+def aile_onayi_kaydet(hasta_id: str, onay: AileOnayi, db: Session = Depends(oturum_al),
+                      k: Kimlik = Depends(giris_gerekli)):
+    """Kişi aile analizine katılır ya da ayrılır (YALNIZCA kendisi). Ayrılırsa hastalıkları
+    akrabalarına gösterilmez, akrabalarınınkini de göremez."""
+    yalniz_kendisi(hasta_id, k)
     kisi = db.get(Kisi, hasta_id)
     if not kisi:
         raise HTTPException(404, detail=f"Hasta bulunamadı: {hasta_id}")
@@ -151,7 +160,7 @@ def aile_onayi_kaydet(hasta_id: str, onay: AileOnayi, db: Session = Depends(otur
 # ------------------------------------------------------------------ #
 class ErisimTalebi(BaseModel):
     talepNo: str
-    doktor: str
+    doktor: str | None = None   # yok sayılır: doktor adı hekimin girişinden alınır
 
 
 class ErisimYaniti(BaseModel):
@@ -176,26 +185,30 @@ def _durum(e: Erisim | None) -> ErisimDurumu | None:
 
 
 @app.get("/api/erisim/{hasta_id}", response_model=ErisimDurumu | None)
-def erisim_oku(hasta_id: str, db: Session = Depends(oturum_al)):
+def erisim_oku(hasta_id: str, db: Session = Depends(oturum_al), k: Kimlik = Depends(giris_gerekli)):
+    kendisi_ya_da_hekim(hasta_id, k)
     _hasta_bul(db, hasta_id)
     return _durum(db.get(Erisim, hasta_id))
 
 
 @app.post("/api/erisim/{hasta_id}", response_model=ErisimDurumu)
-def erisim_talep_et(hasta_id: str, talep: ErisimTalebi, db: Session = Depends(oturum_al)):
+def erisim_talep_et(hasta_id: str, talep: ErisimTalebi, db: Session = Depends(oturum_al),
+                    hekim: Kimlik = Depends(hekim_gerekli)):
     """Hekim talep gönderir; hastanın önceki talebi (varsa) bununla değişir. Hasta onaylayana kadar 'bekliyor'.
-    (Madde 3c: yalnızca hekim girişi yapmış kullanıcı talep edebilecek.)"""
+    Doktor adı istemciden değil, hekimin girişinden alınır."""
     _hasta_bul(db, hasta_id)
     e = db.get(Erisim, hasta_id) or Erisim(hasta_id=hasta_id)
-    e.talep_no, e.doktor, e.durum, e.guncellendi = talep.talepNo, talep.doktor, "bekliyor", datetime.now()
+    e.talep_no, e.doktor, e.durum, e.guncellendi = talep.talepNo, hekim.ad, "bekliyor", datetime.now()
     db.add(e)
     db.commit()
     return _durum(e)
 
 
 @app.put("/api/erisim/{hasta_id}", response_model=ErisimDurumu)
-def erisim_yanitla(hasta_id: str, yanit: ErisimYaniti, db: Session = Depends(oturum_al)):
-    """Hasta talebi onaylar ya da reddeder. (Madde 3c: yalnızca hastanın kendisi yanıtlayabilecek.)"""
+def erisim_yanitla(hasta_id: str, yanit: ErisimYaniti, db: Session = Depends(oturum_al),
+                   k: Kimlik = Depends(giris_gerekli)):
+    """Hasta talebi onaylar ya da reddeder (YALNIZCA hastanın kendisi)."""
+    yalniz_kendisi(hasta_id, k)
     _hasta_bul(db, hasta_id)
     e = db.get(Erisim, hasta_id)
     if not e:
@@ -206,8 +219,9 @@ def erisim_yanitla(hasta_id: str, yanit: ErisimYaniti, db: Session = Depends(otu
 
 
 @app.delete("/api/erisim/{hasta_id}", status_code=204)
-def erisim_kaldir(hasta_id: str, db: Session = Depends(oturum_al)):
+def erisim_kaldir(hasta_id: str, db: Session = Depends(oturum_al), k: Kimlik = Depends(giris_gerekli)):
     """Hasta erişimi kaldırır ya da hekim hastayı kapatır/çıkış yapar."""
+    kendisi_ya_da_hekim(hasta_id, k)
     _hasta_bul(db, hasta_id)
     e = db.get(Erisim, hasta_id)
     if e:

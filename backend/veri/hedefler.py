@@ -22,9 +22,14 @@ def bant(yas: int) -> int | None:
     return None
 
 
-# Hipertansiyon (ilaç dahil): raporda uçlar (11,2 / 73,0) ve toplam (27,7) var, ara değerler türetildi.
+# Hipertansiyon (ölçülen ≥140/90 VEYA ilaç): raporda yalnızca uç yaş grupları (11,2 / 73,0) ve toplam (27,7) var.
+# İlaçsız yükseklik ise her yaş grubu için var (Grafik 37). Ara değerler şöyle türetilir:
+#   oran = ilaç dahil / ilaçsız  → uçlarda 11,2/10,0 = 1,12 ve 73,0/50,0 = 1,46; arada doğrusal artar.
+# Sağlama: TÜİK 15+ nüfus yaş paylarıyla (~%27/30/23/11/9) ağırlıklı toplam %27,7 çıkar = raporun toplamı.
+_HT_ILACSIZ = [.100, .133, .260, .367, .500]
+_HT_ORAN = [1.12 + (1.46 - 1.12) * i / 4 for i in range(5)]
+_HT = [p * o for p, o in zip(_HT_ILACSIZ, _HT_ORAN)]   # ≈ [.112, .160, .335, .505, .730]
 # Cinsiyet farkı toplamlardan: E 26,1 / K 29,3 (toplam 27,7).
-_HT = [.112, .17, .38, .57, .73]
 
 # Kalp krizi: STEPS "kalp krizi + kalp kaynaklı göğüs ağrısı + inme" ölçüyor. Bizde yalnızca
 # geçirilmiş kalp krizi (I25.2) var → bu değerlerin YARISI alındı (VARSAYIM, raporda belirtilmeli).
@@ -32,7 +37,7 @@ _KDH_E = [.012, .014, .066, .201, .195]
 _KDH_K = [.014, .010, .072, .106, .183]
 
 HEDEFLER = {
-    "hipertansiyon": {"tur": "bant", "kaynak": "STEPS 2017 Grafik 36-37 (ara değerler türetildi)",
+    "hipertansiyon": {"tur": "bant", "kaynak": "STEPS 2017 Grafik 36-37 (ara yaş grupları ilaçsız eğriden türetildi)",
                       "male": [p * 26.1 / 27.7 for p in _HT], "female": [p * 29.3 / 27.7 for p in _HT]},
     "diyabet": {"tur": "bant", "kaynak": "STEPS 2017 Grafik 44",
                 "male": [.040, .109, .268, .382, .389], "female": [.016, .109, .304, .443, .459]},
@@ -69,6 +74,16 @@ HEDEFLER = {
 
 # 15 yaş altında yalnızca astım üretilir (STEPS 15 yaş altını kapsamaz; VARSAYIM)
 COCUK_ASTIM = .05
+
+# Teşhis oranı: gerçekte hastalığı olanların (yukarıdaki hedefler: ölçüm VEYA ilaç) ne kadarı doktordan
+# tanı almış? Kalanı "teşhis edilmemiş": tanı kodu ve ilacı yoktur ama tahlilleri hastalığı gösterir.
+#   Hipertansiyon: tanı almış (beyan) E %12,3 / K %20,0 (STEPS Grafik 16)  ÷  gerçek E %26,1 / K %29,3
+#   Diyabet:       tanı almış (beyan) E %7,6  / K %10,6 (STEPS Grafik 17)  ÷  gerçek E %16,3 / K %18,3
+# VARSAYIM: oran yaştan bağımsız alındı (raporda yaş kırılımı yok).
+TESHIS_ORANI = {
+    "hipertansiyon": {"male": 12.3 / 26.1, "female": 20.0 / 29.3},
+    "diyabet": {"male": 7.6 / 16.3, "female": 10.6 / 18.3},
+}
 
 
 def hedefleri_coz(kisiler: list[tuple[str, int]]) -> dict:

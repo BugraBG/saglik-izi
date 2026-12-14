@@ -1,8 +1,7 @@
 """Veritabanı bağlantısı.
 
 Bağlantı adresi (şifre dahil) backend/.env dosyasındaki DATABASE_URL'den okunur;
-.env GitHub'a gönderilmez. Benzetme: engine = veritabanına giden telefon hattı,
-Session = o hat üzerinden yapılan tek bir görüşme.
+.env GitHub'a gönderilmez. Her HTTP isteği kendi oturumunu (Session) açar ve istek bitince kapatır.
 """
 import os
 from pathlib import Path

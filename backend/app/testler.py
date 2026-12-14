@@ -3,6 +3,7 @@
 LOINC, tahlillerin uluslararası numarasıdır (hastalıklar için ICD-10 neyse tahliller için LOINC o).
 Kısa kodlar frontend/js/mock-data.js içindeki TESTLER ile aynıdır (sbp, ldl, k, kre, alt, pef, dvit).
 Referans aralıkları genel erişkin değerleridir (laboratuvara göre küçük farklar olabilir).
+LOINC kodları loinc.org kayıtlarıyla karşılaştırıldı (14.12.2026).
 """
 
 # kısa kod: (LOINC, ad, birim, referans alt, referans üst, kategori)
@@ -19,6 +20,10 @@ TESTLER = {
     "k":      ("2823-3",  "Serum potasyum",                "mmol/L", 3.5,  5.1,  "laboratory"),
     "alt":    ("1742-6",  "ALT (karaciğer enzimi)",        "U/L",    0,    41,   "laboratory"),
     "tsh":    ("3016-3",  "TSH",                           "mIU/L",  0.4,  4.0,  "laboratory"),
-    "dvit":   ("1989-3",  "25-OH D vitamini",              "ng/mL",  30,   100,  "laboratory"),
+    "dvit":   ("62292-8", "25-OH D vitamini (D2+D3)",      "ng/mL",  30,   100,  "laboratory"),
     "pef":    ("19935-6", "Tepe akım hızı (PEF)",          "L/dk",   None, None, "vital-signs"),
 }
+
+# Birimlerin UCUM kodları (FHIR valueQuantity.code; ekranda görünen birim yukarıdaki Türkçe yazımdır)
+UCUM = {"mmHg": "mm[Hg]", "%": "%", "mg/dL": "mg/dL", "mmol/L": "mmol/L", "U/L": "U/L",
+        "mIU/L": "m[IU]/L", "ng/mL": "ng/mL", "L/dk": "L/min"}

@@ -28,10 +28,11 @@
     location.replace((rol === 'hekim' ? 'hekim-giris.html' : 'index.html') + '?oturum=bitti');
   }
 
-  /** Sunucu hatasını, sunucunun Türkçe açıklamasıyla (detail) ve durum koduyla birlikte fırlatır */
-  async function hataFirlat(yol, yanit) {
+  /** Sunucu hatasını, sunucunun Türkçe açıklamasıyla (detail) ve durum koduyla birlikte fırlatır.
+   *  401 yalnızca bilet GÖNDERİLDİYSE "oturum bitti" sayılır (giriş ekranındaki yanlış parola da 401 döner). */
+  async function hataFirlat(yol, yanit, biletliydi) {
     const veri = await yanit.json().catch(() => ({}));
-    if (yanit.status === 401) oturumBitti();
+    if (yanit.status === 401 && biletliydi) oturumBitti();
     const hata = new Error(veri.detail || `${yol} → HTTP ${yanit.status}`);
     hata.durum = yanit.status;
     throw hata;
@@ -41,16 +42,17 @@
     const iptal = new AbortController();
     const sayac = setTimeout(() => iptal.abort(), ZAMAN_ASIMI_MS);
     let yanit;
+    const biletli = Boolean(belirtec());
     try {
       const basliklar = { Accept: 'application/fhir+json, application/json' };
-      if (belirtec()) basliklar.Authorization = `Bearer ${belirtec()}`;
+      if (biletli) basliklar.Authorization = `Bearer ${belirtec()}`;
       yanit = await fetch(API_KOKU + yol, { headers: basliklar, signal: iptal.signal });
     } catch (e) {
       throw new Error(`${yol} → bağlantı kurulamadı. Backend çalışıyor mu?`);
     } finally {
       clearTimeout(sayac);
     }
-    if (!yanit.ok) await hataFirlat(yol, yanit);
+    if (!yanit.ok) await hataFirlat(yol, yanit, biletli);
     return yanit.json();
   }
 
@@ -152,29 +154,31 @@
 
   /* ---------- [Backend bağlantısı] Giriş (simüle e-Devlet OAuth + demo hekim) ---------- */
   /** POST isteği; hata olursa sunucunun Türkçe açıklamasını (detail) fırlatır */
-  async function gonder(yol, govde) {
+  async function gonder(yol, govde, { biletsiz = false } = {}) {
     const basliklar = { 'Content-Type': 'application/json', Accept: 'application/json' };
-    if (belirtec()) basliklar.Authorization = `Bearer ${belirtec()}`;
+    const biletli = !biletsiz && Boolean(belirtec());
+    if (biletli) basliklar.Authorization = `Bearer ${belirtec()}`;
     let yanit;
     try {
       yanit = await fetch(API_KOKU + yol, { method: 'POST', headers: basliklar, body: JSON.stringify(govde) });
     } catch (e) {
       throw new Error('Sunucuya bağlanılamadı. Backend çalışıyor mu?');
     }
-    if (!yanit.ok) await hataFirlat(yol, yanit);
+    if (!yanit.ok) await hataFirlat(yol, yanit, biletli);
     return yanit.json();
   }
 
   /** Birey girişi: 1) gişe (kod)  2) kod → bilet. Sonuç: { profilId, token } */
   async function girisYap(tc) {
-    const { code } = await gonder('/mock/edevlet/authorize', { tc, client_id: 'saglik-izi' });
-    const bilet = await gonder('/mock/edevlet/token', { grant_type: 'authorization_code', code, client_id: 'saglik-izi' });
+    const { code } = await gonder('/mock/edevlet/authorize', { tc, client_id: 'saglik-izi' }, { biletsiz: true });
+    const bilet = await gonder('/mock/edevlet/token', { grant_type: 'authorization_code', code, client_id: 'saglik-izi' },
+      { biletsiz: true });
     return { profilId: bilet.patient, token: bilet.access_token };
   }
 
   /** Hekim girişi. Sonuç: { doktor, token } */
   async function hekimGirisi(sicil, parola) {
-    const yanit = await gonder('/api/hekim/giris', { sicil, parola });
+    const yanit = await gonder('/api/hekim/giris', { sicil, parola }, { biletsiz: true });
     return { doktor: yanit.doktor, token: yanit.access_token };
   }
 
@@ -206,10 +210,11 @@
     if (USE_MOCK_DATA) return;
     const yanit = await fetch(`${API_KOKU}/api/onay/aile/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json' },
+        belirtec() ? { Authorization: `Bearer ${belirtec()}` } : {}),
       body: JSON.stringify({ katiliyor: Boolean(katiliyor) })
     });
-    if (!yanit.ok) await hataFirlat('/api/onay/aile', yanit);
+    if (!yanit.ok) await hataFirlat('/api/onay/aile', yanit, Boolean(belirtec()));
   }
 
   /**

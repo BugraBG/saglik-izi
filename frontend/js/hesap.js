@@ -172,8 +172,13 @@
     $('aile-katil').addEventListener('change', (e) => {
       D.aileKatilimiAyarla(kimlik, e.target.checked);
       // [Backend bağlantısı] onayı sunucuya da kaydet
-      window.SaglikIziApi.aileOnayiKaydet(kimlik, e.target.checked)
-        .catch((hata) => bildir('Onay sunucuya kaydedilemedi: ' + hata.message));
+      const kutu = e.target;
+      window.SaglikIziApi.aileOnayiKaydet(kimlik, kutu.checked).catch((hata) => {
+        // Sunucuya yazılamadıysa ekran da eski haline döner (ekran ile sunucu farklı kalmasın)
+        D.aileKatilimiAyarla(kimlik, !kutu.checked);
+        kutu.checked = !kutu.checked;
+        bildir('Onay sunucuya kaydedilemedi, değişiklik geri alındı: ' + hata.message);
+      });
       bildir(`Aile analizi ${e.target.checked ? 'açıldı' : 'kapatıldı'}.`);
     });
     $('indir').addEventListener('click', indir);

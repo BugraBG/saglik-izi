@@ -19,7 +19,9 @@ cd backend
 python -m veri.fabrika
 ```
 ~10 saniyede tabloları sıfırdan kurar: 23 demo kişi (frontend'deki `mock-data.js` ile birebir) + ~10.000 yaşayan
-sentetik kişi (aileler, tanılar, ilaçlar, alerjiler, ~220.000 tahlil). Sabit tohum: her seferinde aynı kişiler.
+sentetik kişi ve soy ağacında ~670 vefat etmiş kişi (aileler, tanılar, ilaçlar, alerjiler, ~220.000 tahlil).
+Tansiyon ve diyabet hastalarının bir kısmı STEPS oranlarına göre **teşhis edilmemiştir** (tanı/ilaç yok, tahlilleri
+yüksek); bu "gerçek" bilgi `gizli_hastalik` tablosundadır ve API'den dönmez (yapay zekâ değerlendirmesi için). Sabit tohum: her seferinde aynı kişiler.
 Sonunda üretilen oranları resmi kaynaklarla yan yana yazdırır (kaynaklar: `docs/veri-kaynaklari.md`).
 
 ## Sunucuyu çalıştırmak
@@ -45,11 +47,19 @@ python -m uvicorn app.main:app --port 8000
 | `POST /mock/edevlet/authorize` → `POST /mock/edevlet/token` | Simüle e-Devlet girişi (OAuth 2.0 kod akışı) → Bearer bilet |
 | `POST /api/hekim/giris` | Demo hekim girişi (DR-1001) → Bearer bilet |
 | `GET /api/hekim/hasta-ara?tc=` | Hekim T.C. ile hastayı bulur (**yalnızca hekim bileti ile**) |
-| `GET/PUT /api/onay/aile/{id}` | Aile analizine katılım onayı |
-| `GET/POST/PUT/DELETE /api/erisim/{id}` | Hekim erişim talebi (sunucu hazır, frontend'e henüz bağlanmadı — tasarım kararı bekleniyor) |
+| `GET/PUT /api/onay/aile/{id}` | Aile analizine katılım onayı (okuma: kişinin kendisi ya da hekim; **değiştirme: yalnızca kişinin kendisi**) |
+| `GET/POST/PUT/DELETE /api/erisim/{id}` | Hekim erişim talebi: talebi yalnızca hekim açar, yalnızca hasta yanıtlar (frontend'e henüz bağlanmadı — tasarım kararı bekleniyor) |
 | `GET /api/ben` | Biletin sahibi |
 
 Biletler sunucu belleğinde tutulur: sunucu yeniden başlarsa kullanıcılar yeniden giriş yapar (frontend bunu algılayıp giriş ekranına yönlendirir).
+
+**Güvenlik durumu:** giriş, hekim araması, onay ve erişim uç noktaları bilet ister. FHIR veri uç noktaları
+(`/mock/enabiz/...`, `/mock/edevlet/soyagaci`) henüz bilet **istemez**: hekimin hangi hastayı görebileceği,
+hekim erişimi tasarım kararına bağlı. Karar sonrası açılacak.
+
+## Testler
+
+Veri üretilmiş ve sunucu çalışıyorken: `python -m tests.duman_testi` (backend klasöründe).
 
 ## Klasörler
 

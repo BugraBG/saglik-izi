@@ -168,6 +168,32 @@
     return yanit.json();
   }
 
+  /** PUT/DELETE gibi istekler (biletle); hata olursa sunucunun açıklamasını fırlatır */
+  async function istek(yontem, yol, govde) {
+    const basliklar = { Accept: 'application/json' };
+    const biletli = Boolean(belirtec());
+    if (biletli) basliklar.Authorization = `Bearer ${belirtec()}`;
+    if (govde !== undefined) basliklar['Content-Type'] = 'application/json';
+    let yanit;
+    try {
+      yanit = await fetch(API_KOKU + yol, {
+        method: yontem, headers: basliklar, body: govde === undefined ? undefined : JSON.stringify(govde)
+      });
+    } catch (e) {
+      throw new Error('Sunucuya bağlanılamadı. Backend çalışıyor mu?');
+    }
+    if (!yanit.ok) await hataFirlat(yol, yanit, biletli);
+    return yanit.status === 204 ? null : yanit.json();
+  }
+
+  /* ---------- [Backend bağlantısı] Hekim erişimi (e-Nabız modeli) ----------
+   * Hekim hastayı onay beklemeden görür; her açış kaydedilir; hasta istediği hekimi engelleyebilir. */
+  const erisimOzeti = (id) => getir(`/api/erisim/${encodeURIComponent(id)}`);   // { kayitlar, engeller }
+  const hekimiEngelle = (id, sicil) =>
+    istek('PUT', `/api/erisim/${encodeURIComponent(id)}/engel/${encodeURIComponent(sicil)}`);
+  const engeliKaldir = (id, sicil) =>
+    istek('DELETE', `/api/erisim/${encodeURIComponent(id)}/engel/${encodeURIComponent(sicil)}`);
+
   /** Birey girişi: 1) gişe (kod)  2) kod → bilet. Sonuç: { profilId, token } */
   async function girisYap(tc) {
     const { code } = await gonder('/mock/edevlet/authorize', { tc, client_id: 'saglik-izi' }, { biletsiz: true });
@@ -245,6 +271,7 @@
   }
 
   root.SaglikIziApi = Object.freeze({
-    canli: !USE_MOCK_DATA, hastaYukle, aileOnayiKaydet, girisYap, hekimGirisi, hekimHastaAra, oturumBitti
+    canli: !USE_MOCK_DATA, hastaYukle, aileOnayiKaydet, girisYap, hekimGirisi, hekimHastaAra, oturumBitti,
+    erisimOzeti, hekimiEngelle, engeliKaldir
   });
 })(window);

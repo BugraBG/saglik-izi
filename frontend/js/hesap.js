@@ -126,6 +126,18 @@
   /* ---------- Gizlilik (yalnızca kişi) ---------- */
   function onaylariCiz() {
     $('aile-katil').checked = D.aileKatilimi(kimlik);
+    if (window.SaglikIziApi.canli) {
+      // [Backend bağlantısı] e-Nabız modeli: son bakan doktor; engelleme panelden yapılır
+      window.SaglikIziApi.erisimOzeti(kimlik).then(({ kayitlar, engeller }) => {
+        const son = kayitlar[0];
+        const tarih = son && new Date(son.zaman).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+        $('hekim-erisim').textContent = (son ? `Kayıtlarınıza en son ${son.doktor} baktı (${tarih}). `
+          : 'Kayıtlarınıza henüz bakan doktor yok. ')
+          + (engeller.length ? `${engeller.length} doktoru engellediniz. ` : '')
+          + 'Doktorları panelinizdeki "Kayıtlarınıza bakan doktorlar" bölümünden engelleyebilirsiniz.';
+      }).catch((hata) => { $('hekim-erisim').textContent = 'Erişim bilgisi alınamadı: ' + hata.message; });
+      return;
+    }
     const erisim = D.erisimDurumu(kimlik);
     const alan = $('hekim-erisim');
     alan.textContent = !erisim || erisim.durum === 'reddedildi' ? 'Kayıtlarınıza erişen doktor yok.'

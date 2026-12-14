@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .modeller import Kisi
+from .modeller import ErisimEngeli, Kisi
 from .veritabani import oturum_al
 
 router = APIRouter()
@@ -35,6 +35,7 @@ class Kimlik:
     kisi_id: str | None  # birey için SNT-...
     ad: str
     bitis: float
+    sicil: str | None = None  # hekim için sicil numarası
 
 
 _kodlar: dict[str, tuple[str, float]] = {}    # kod → (kişi, son geçerlilik)
@@ -86,9 +87,19 @@ def yalniz_kendisi(hasta_id: str, k: Kimlik) -> None:
         raise HTTPException(403, detail="Bu işlemi yalnızca kişinin kendisi yapabilir.")
 
 
-def kendisi_ya_da_hekim(hasta_id: str, k: Kimlik) -> None:
-    if not (k.rol == "hekim" or k.kisi_id == hasta_id):
-        raise HTTPException(403, detail="Bu kayda erişim yetkiniz yok.")
+ENGELLI_MESAJI = "Hasta, kayıtlarını sizin erişiminize kapatmış."
+
+
+def veri_yetkisi(db: Session, hasta_id: str, k: Kimlik | None) -> None:
+    """Sağlık verisi kuralı (e-Nabız modeli): kişinin kendisi görür; hekim, hasta onu ENGELLEMEDİYSE görür."""
+    if not k:
+        raise HTTPException(401, detail="Bu işlem için giriş yapmanız gerekir.")
+    if k.rol == "birey":
+        if k.kisi_id != hasta_id:
+            raise HTTPException(403, detail="Bu kayda erişim yetkiniz yok.")
+        return
+    if db.get(ErisimEngeli, (hasta_id, k.sicil)):
+        raise HTTPException(403, detail=ENGELLI_MESAJI)
 
 
 def _tc_ile_bul(db: Session, tc: str) -> Kisi:
@@ -154,14 +165,19 @@ def hekim_girisi(g: HekimGirisi):
     hekim = DEMO_HEKIMLER.get(g.sicil.strip().upper())
     if not hekim or not secrets.compare_digest(hekim["parola"], g.parola):
         raise HTTPException(401, detail="Sicil numarası veya parola hatalı.")
-    belirtec = _belirtec_ver(Kimlik("hekim", None, hekim["ad"], time.time() + BELIRTEC_OMRU))
+    sicil = g.sicil.strip().upper()
+    belirtec = _belirtec_ver(Kimlik("hekim", None, hekim["ad"], time.time() + BELIRTEC_OMRU, sicil))
     return {"access_token": belirtec, "token_type": "Bearer", "expires_in": BELIRTEC_OMRU, "doktor": hekim["ad"]}
 
 
 @router.get("/api/hekim/hasta-ara")
 def hasta_ara(tc: str, db: Session = Depends(oturum_al), _hekim: Kimlik = Depends(hekim_gerekli)):
-    """Hekim T.C. ile hastanın sistem kimliğini bulur. Yalnızca kimlik döner; tıbbi bilgi DÖNMEZ."""
-    return {"id": _tc_ile_bul(db, tc).id}
+    """Hekim T.C. ile hastanın sistem kimliğini bulur. Yalnızca kimlik döner; tıbbi bilgi DÖNMEZ.
+    Hasta bu hekimi engellediyse 403."""
+    kisi = _tc_ile_bul(db, tc)
+    if db.get(ErisimEngeli, (kisi.id, _hekim.sicil)):
+        raise HTTPException(403, detail=ENGELLI_MESAJI)
+    return {"id": kisi.id}
 
 
 @router.get("/api/ben")

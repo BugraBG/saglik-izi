@@ -48,14 +48,16 @@ python -m uvicorn app.main:app --port 8000
 | `POST /api/hekim/giris` | Demo hekim girişi (DR-1001) → Bearer bilet |
 | `GET /api/hekim/hasta-ara?tc=` | Hekim T.C. ile hastayı bulur (**yalnızca hekim bileti ile**) |
 | `GET/PUT /api/onay/aile/{id}` | Aile analizine katılım onayı (okuma: kişinin kendisi ya da hekim; **değiştirme: yalnızca kişinin kendisi**) |
-| `GET/POST/PUT/DELETE /api/erisim/{id}` | Hekim erişim talebi: talebi yalnızca hekim açar, yalnızca hasta yanıtlar (frontend'e henüz bağlanmadı — tasarım kararı bekleniyor) |
+| `GET /api/erisim/{id}` | Hastanın kayıtlarına bakan hekimler (son 50 açış) ve engellediği hekimler — yalnızca hastanın kendisi |
+| `PUT/DELETE /api/erisim/{id}/engel/{sicil}` | Hasta, kayıtlarına bakmış bir hekimi engeller / engeli kaldırır |
 | `GET /api/ben` | Biletin sahibi |
 
 Biletler sunucu belleğinde tutulur: sunucu yeniden başlarsa kullanıcılar yeniden giriş yapar (frontend bunu algılayıp giriş ekranına yönlendirir).
 
-**Güvenlik durumu:** giriş, hekim araması, onay ve erişim uç noktaları bilet ister. FHIR veri uç noktaları
-(`/mock/enabiz/...`, `/mock/edevlet/soyagaci`) henüz bilet **istemez**: hekimin hangi hastayı görebileceği,
-hekim erişimi tasarım kararına bağlı. Karar sonrası açılacak.
+**Yetki (e-Nabız modeli):** tüm sağlık verisi uç noktaları (`/mock/enabiz/...`, `/mock/edevlet/soyagaci`) bilet ister.
+Kişi kendi verisini görür; hekim, hasta onu engellemediyse görür (onay beklemez). Hekimin her hasta açışı
+(`Patient` okuması) hastanın "kim baktı" listesine yazılır; hasta istediği hekimi engelleyebilir.
+Gerekçe: KVKK md. 6/3-(e) — bkz. `docs/veri-kaynaklari.md`.
 
 ## Testler
 

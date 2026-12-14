@@ -174,6 +174,8 @@ koruyucu hekimlik, tıbbi teşhis, tedavi ve bakım hizmetleri ile sağlık hizm
 finansmanı amacıyla, **sır saklama yükümlülüğü altındaki kişiler veya yetkili kurum ve kuruluşlar tarafından**
 işlenebilir (açık rıza md. 6/3-(a)'daki ayrı bir işleme şartıdır). Kaynak: mevzuat.gov.tr (6698 sayılı Kanun).
 Projede tüm veri sentetik olduğundan kişisel veri işlenmez; bu not, hekim erişimi tasarımının gerekçesi içindir.
+Uygulanan tasarım (ekip kararı, 14.12.2026): e-Nabız modeli — hekim hastanın kaydını onay beklemeden açar,
+her açış hastanın "kayıtlarıma bakan doktorlar" listesine yazılır, hasta istediği hekimi engelleyebilir.
 
 ---
 

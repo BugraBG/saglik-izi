@@ -177,15 +177,26 @@
     guncelle();
   }
 
-  /** Hekimin erişimi: yalnızca bu oturumun talebi hasta tarafından onaylandıysa */
+  /** Hekimin erişimi: yalnızca bu oturumun talebi hasta tarafından onaylandıysa.
+   *  [Backend bağlantısı] Canlı modda e-Nabız modeli: hekim açtığı hastayı görür; yetkiyi sunucu denetler
+   *  (hasta hekimi engellediyse veri istekleri 403 döner). */
   function hekimErisimi() {
     const o = Oturum.bilgi();
+    if (window.SaglikIziApi.canli) return (o && o.hastaId) || null;
     const e = o && o.hastaId && window.SaglikIziData.erisimDurumu(o.hastaId);
     return e && e.talepNo === o.talepNo && e.durum === 'onaylandi' ? o.hastaId : null;
   }
 
   /* ---------- Canlı API (api-service.js) ---------- */
   function canliHata(hata) {
+    // [Backend bağlantısı] Hasta bu hekimi engellediyse: hasta kapatılır, hekim sorgu ekranına mesajla döner
+    const o = Oturum.bilgi();
+    if (hata.durum === 403 && o && o.rol === 'hekim') {
+      Oturum.guncelle({ hastaId: null, talepNo: null, sorguMesaji: hata.message });
+      location.replace('hekim.html#sorgu');
+      if (location.pathname.endsWith('hekim.html')) location.reload();
+      return;
+    }
     // Simülasyon verisi canlı veri sanılmasın diye ekran kapatılır
     document.querySelector('main').hidden = true;
     const kutu = document.createElement('div');
@@ -468,8 +479,34 @@
         </div>`).join('');
     }
 
+    /** [Backend bağlantısı] Canlı mod: kayıtlarına bakan doktorlar ve engelleme (e-Nabız modeli) */
+    function canliErisimCiz() {
+      window.SaglikIziApi.erisimOzeti(profilId).then(({ kayitlar, engeller }) => {
+        const engelli = new Set(engeller.map((x) => x.sicil));
+        const doktorlar = new Map();   // her doktorun en son bakışı (liste en yeniden eskiye gelir)
+        kayitlar.forEach((x) => { if (!doktorlar.has(x.sicil)) doktorlar.set(x.sicil, x); });
+        engeller.forEach((x) => { if (!doktorlar.has(x.sicil)) doktorlar.set(x.sicil, Object.assign({}, x, { zaman: null })); });
+        if (!doktorlar.size) { $('erisim-alani').innerHTML = ''; return; }
+        const tarih = (z) => new Date(z).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+        $('erisim-alani').innerHTML = `
+          <div class="card access">
+            <p><strong>Kayıtlarınıza bakan doktorlar.</strong> e-Nabız'daki gibi doktorlar kayıtlarınızı görebilir;
+              istemediğiniz doktoru engelleyebilirsiniz.</p>
+            <ul class="list">${[...doktorlar.values()].map((x) => `
+              <li><strong>${k(x.doktor)}</strong>${x.zaman ? ` · son bakış ${k(tarih(x.zaman))}` : ''}
+                ${engelli.has(x.sicil)
+                  ? `<span class="muted">(engellendi)</span>
+                     <button type="button" class="btn btn-ghost" data-engel-kaldir="${k(x.sicil)}">Engeli kaldır</button>`
+                  : `<button type="button" class="btn btn-ghost" data-engelle="${k(x.sicil)}">Engelle</button>`}
+              </li>`).join('')}
+            </ul>
+          </div>`;
+      }).catch((hata) => console.error(hata));
+    }
+
     /** Hekim erişim talebi: onay ver, reddet ya da erişimi kaldır */
     function erisimCiz() {
+      if (window.SaglikIziApi.canli) { canliErisimCiz(); return; }
       const e = D.erisimDurumu(profilId);
       $('erisim-alani').innerHTML = !e || e.durum === 'reddedildi' ? '' : e.durum === 'bekliyor' ? `
         <div class="card access">
@@ -632,6 +669,18 @@
     });
 
     document.addEventListener('click', (e) => {
+      // [Backend bağlantısı] Doktoru engelle / engeli kaldır
+      const engel = e.target.closest('[data-engelle], [data-engel-kaldir]');
+      if (engel) {
+        const Api = window.SaglikIziApi;
+        const kaldir = 'engelKaldir' in engel.dataset;
+        const sicil = kaldir ? engel.dataset.engelKaldir : engel.dataset.engelle;
+        (kaldir ? Api.engeliKaldir : Api.hekimiEngelle)(profilId, sicil).then(() => {
+          erisimCiz();
+          bildir(kaldir ? 'Engel kaldırıldı. Doktor kayıtlarınızı yeniden görebilir.'
+            : 'Doktor engellendi. Kayıtlarınızı artık göremez.');
+        }, (hata) => bildir('İşlem yapılamadı: ' + hata.message));
+      }
       const erisim = e.target.closest('[data-erisim]');
       if (erisim) {
         const secim = erisim.dataset.erisim;
@@ -838,6 +887,10 @@
     }
 
     $('doktor-ad').textContent = Oturum.bilgi().doktor;
+    if (Oturum.bilgi().sorguMesaji) {   // [Backend bağlantısı] ör. "Hasta, kayıtlarını sizin erişiminize kapatmış."
+      sorguCiz(Oturum.bilgi().sorguMesaji);
+      Oturum.guncelle({ sorguMesaji: null });
+    }
     $('sorgu-formu').addEventListener('submit', async (e) => {
       e.preventDefault();
       const tcNo = $('hasta-tc').value.trim();
@@ -854,6 +907,14 @@
         id = D.tcIleBul(tcNo);
       }
       if (!id) { sorguCiz('Kayıt bulunamadı. Yalnızca demo numaralarını kullanın.'); return; }
+      if (window.SaglikIziApi.canli) {
+        // [Backend bağlantısı] e-Nabız modeli: onay beklenmez, hasta doğrudan açılır (açış hastanın listesine yazılır)
+        Oturum.guncelle({ hastaId: id, talepNo: null });
+        if (profilId) { location.hash = 'ozet'; location.reload(); return; }
+        sorguCiz('');
+        erisimiKontrolEt();
+        return;
+      }
       const o = Oturum.bilgi();
       if (o.hastaId) D.erisimKaldir(o.hastaId);
       Oturum.guncelle({ hastaId: id, talepNo: D.erisimTalebiOlustur(id, o.doktor) });

@@ -83,13 +83,22 @@ class GizliHastalik(Base):
     hastalik: Mapped[str] = mapped_column(String(20), primary_key=True)   # hipertansiyon / diyabet
 
 
-class Erisim(Base):
-    """Hekimin hasta kayıtlarına erişim talebi. Her hastada en fazla bir güncel talep vardır
-    (yeni talep eskisinin yerine geçer). durum: bekliyor / onaylandi / reddedildi"""
-    __tablename__ = "erisim"
+class ErisimEngeli(Base):
+    """Hastanın engellediği hekim (e-Nabız modeli: hekim varsayılan olarak görür, hasta isterse engeller)."""
+    __tablename__ = "erisim_engeli"
 
     hasta_id: Mapped[str] = mapped_column(ForeignKey("kisi.id", ondelete="CASCADE"), primary_key=True)
-    talep_no: Mapped[str] = mapped_column(String(40))
+    sicil: Mapped[str] = mapped_column(String(20), primary_key=True)
     doktor: Mapped[str] = mapped_column(String(120))
-    durum: Mapped[str] = mapped_column(String(12), default="bekliyor")
-    guncellendi: Mapped[datetime] = mapped_column(DateTime)
+    zaman: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ErisimKaydi(Base):
+    """Hekimin hasta kaydını her açışı (hasta "kim baktı" listesinde görür)."""
+    __tablename__ = "erisim_kaydi"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    hasta_id: Mapped[str] = mapped_column(ForeignKey("kisi.id", ondelete="CASCADE"), index=True)
+    sicil: Mapped[str] = mapped_column(String(20))
+    doktor: Mapped[str] = mapped_column(String(120))
+    zaman: Mapped[datetime] = mapped_column(DateTime)

@@ -171,6 +171,9 @@
     window.addEventListener('storage', onaylariCiz);
     $('aile-katil').addEventListener('change', (e) => {
       D.aileKatilimiAyarla(kimlik, e.target.checked);
+      // [Backend bağlantısı] onayı sunucuya da kaydet
+      window.SaglikIziApi.aileOnayiKaydet(kimlik, e.target.checked)
+        .catch((hata) => bildir('Onay sunucuya kaydedilemedi: ' + hata.message));
       bildir(`Aile analizi ${e.target.checked ? 'açıldı' : 'kapatıldı'}.`);
     });
     $('indir').addEventListener('click', indir);

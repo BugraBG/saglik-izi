@@ -12,25 +12,46 @@
 (function (root) {
   'use strict';
 
-  const USE_MOCK_DATA = true;
+  const USE_MOCK_DATA = false;
   const API_KOKU = 'http://localhost:8000';
-  const ERISIM_BELIRTECI = null; // /mock/edevlet/token akışı hazır olunca doldurulacak
+  // [Backend bağlantısı] Giriş bileti (erişim belirteci) oturumda saklanır; her isteğe eklenir
+  const belirtec = () => {
+    try { return (JSON.parse(sessionStorage.getItem('si_oturum')) || {}).token || null; } catch (e) { return null; }
+  };
   const ZAMAN_ASIMI_MS = 8000;
+
+  /* [Backend bağlantısı] Bilet geçersizse (ör. sunucu yeniden başladı) kullanıcı giriş ekranına döner */
+  function oturumBitti() {
+    let rol = 'birey';
+    try { rol = (JSON.parse(sessionStorage.getItem('si_oturum')) || {}).rol || rol; } catch (e) { /* yok */ }
+    sessionStorage.removeItem('si_oturum');
+    location.replace((rol === 'hekim' ? 'hekim-giris.html' : 'index.html') + '?oturum=bitti');
+  }
+
+  /** Sunucu hatasını, sunucunun Türkçe açıklamasıyla (detail) ve durum koduyla birlikte fırlatır */
+  async function hataFirlat(yol, yanit) {
+    const veri = await yanit.json().catch(() => ({}));
+    if (yanit.status === 401) oturumBitti();
+    const hata = new Error(veri.detail || `${yol} → HTTP ${yanit.status}`);
+    hata.durum = yanit.status;
+    throw hata;
+  }
 
   async function getir(yol) {
     const iptal = new AbortController();
     const sayac = setTimeout(() => iptal.abort(), ZAMAN_ASIMI_MS);
+    let yanit;
     try {
       const basliklar = { Accept: 'application/fhir+json, application/json' };
-      if (ERISIM_BELIRTECI) basliklar.Authorization = `Bearer ${ERISIM_BELIRTECI}`;
-      const yanit = await fetch(API_KOKU + yol, { headers: basliklar, signal: iptal.signal });
-      if (!yanit.ok) throw new Error(`${yol} → HTTP ${yanit.status}`);
-      return await yanit.json();
+      if (belirtec()) basliklar.Authorization = `Bearer ${belirtec()}`;
+      yanit = await fetch(API_KOKU + yol, { headers: basliklar, signal: iptal.signal });
     } catch (e) {
-      throw new Error(e.message.startsWith('/') ? e.message : `${yol} → bağlantı kurulamadı`);
+      throw new Error(`${yol} → bağlantı kurulamadı. Backend çalışıyor mu?`);
     } finally {
       clearTimeout(sayac);
     }
+    if (!yanit.ok) await hataFirlat(yol, yanit);
+    return yanit.json();
   }
 
   /* Beklenmeyen yanıt "kayıt yok" sayılmaz; hata verilir (ör. alerji sessizce kaybolmasın) */
@@ -129,6 +150,68 @@
     }).filter((a) => [1, 2, 3].includes(a.derece));
   }
 
+  /* ---------- [Backend bağlantısı] Giriş (simüle e-Devlet OAuth + demo hekim) ---------- */
+  /** POST isteği; hata olursa sunucunun Türkçe açıklamasını (detail) fırlatır */
+  async function gonder(yol, govde) {
+    const basliklar = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (belirtec()) basliklar.Authorization = `Bearer ${belirtec()}`;
+    let yanit;
+    try {
+      yanit = await fetch(API_KOKU + yol, { method: 'POST', headers: basliklar, body: JSON.stringify(govde) });
+    } catch (e) {
+      throw new Error('Sunucuya bağlanılamadı. Backend çalışıyor mu?');
+    }
+    if (!yanit.ok) await hataFirlat(yol, yanit);
+    return yanit.json();
+  }
+
+  /** Birey girişi: 1) gişe (kod)  2) kod → bilet. Sonuç: { profilId, token } */
+  async function girisYap(tc) {
+    const { code } = await gonder('/mock/edevlet/authorize', { tc, client_id: 'saglik-izi' });
+    const bilet = await gonder('/mock/edevlet/token', { grant_type: 'authorization_code', code, client_id: 'saglik-izi' });
+    return { profilId: bilet.patient, token: bilet.access_token };
+  }
+
+  /** Hekim girişi. Sonuç: { doktor, token } */
+  async function hekimGirisi(sicil, parola) {
+    const yanit = await gonder('/api/hekim/giris', { sicil, parola });
+    return { doktor: yanit.doktor, token: yanit.access_token };
+  }
+
+  /** Hekim T.C. ile hastayı bulur. Tıbbi bilgi gelmez; yalnızca boş bir yer tutucu profil açılır
+   *  (onay gelince hastaYukle asıl kayıtları doldurur). */
+  async function hekimHastaAra(tc) {
+    let yanit;
+    try {
+      yanit = await getir(`/api/hekim/hasta-ara?tc=${encodeURIComponent(tc)}`);
+    } catch (e) {
+      if (e.durum === 404) return null;
+      throw e;
+    }
+    const D = root.SaglikIziData;
+    if (!D.profilListesi().some((p) => p.id === yanit.id)) {
+      D.canliKayitYukle(yanit.id, { ad: 'Hasta', yas: '?', cinsiyet: 'Belirtilmemiş', tanilar: [], ilaclar: [], alerjiler: [], aile: [] });
+    }
+    return yanit.id;
+  }
+
+  /* ---------- Aile analizine katılım onayı (sunucuda saklanır) ---------- */
+  // [Backend bağlantısı] Onayın asıl kaydı sunucudadır; tarayıcıdaki kopya ondan güncellenir.
+  async function aileOnayiOku(id) {
+    const yanit = await getir(`/api/onay/aile/${encodeURIComponent(id)}`);
+    return Boolean(yanit.katiliyor);
+  }
+
+  async function aileOnayiKaydet(id, katiliyor) {
+    if (USE_MOCK_DATA) return;
+    const yanit = await fetch(`${API_KOKU}/api/onay/aile/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ katiliyor: Boolean(katiliyor) })
+    });
+    if (!yanit.ok) await hataFirlat('/api/onay/aile', yanit);
+  }
+
   /**
    * Hastanın kayıtlarını ekran çizilmeden önce yükler.
    * Aile verisi yalnızca hasta aile analizine katılıyorsa istenir.
@@ -137,12 +220,14 @@
     if (USE_MOCK_DATA) return;
     const D = root.SaglikIziData;
     const q = encodeURIComponent(id);
+    // [Backend bağlantısı] Katılım onayı önce sunucudan okunur (soy ağacı isteği buna göre yapılır)
+    const katiliyor = await aileOnayiOku(id);
     const [hasta, tani, ilac, alerji, aile] = await Promise.all([
       getir(`/mock/enabiz/fhir/Patient/${q}`),
       getir(`/mock/enabiz/fhir/Condition?patient=${q}`),
       getir(`/mock/enabiz/fhir/MedicationStatement?patient=${q}`),
       getir(`/mock/enabiz/fhir/AllergyIntolerance?patient=${q}`),
-      D.aileKatilimi(id) ? getir(`/mock/edevlet/soyagaci?patient=${q}`) : null
+      katiliyor ? getir(`/mock/edevlet/soyagaci?patient=${q}`) : null
     ]);
     D.canliKayitYukle(id, Object.assign(hastaCevir(hasta), {
       tanilar: tanilariCevir(tani),
@@ -150,7 +235,11 @@
       alerjiler: alerjileriCevir(alerji),
       aile: aile ? aileyiCevir(aile) : []
     }));
+    // Profil artık tarayıcıda var (kohorttan gelen kişide ilk kez burada oluşur) → onay ona yazılır
+    D.aileKatilimiAyarla(id, katiliyor);
   }
 
-  root.SaglikIziApi = Object.freeze({ canli: !USE_MOCK_DATA, hastaYukle });
+  root.SaglikIziApi = Object.freeze({
+    canli: !USE_MOCK_DATA, hastaYukle, aileOnayiKaydet, girisYap, hekimGirisi, hekimHastaAra, oturumBitti
+  });
 })(window);

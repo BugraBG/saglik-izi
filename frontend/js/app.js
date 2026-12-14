@@ -66,9 +66,25 @@
         : 'Giriş yapmak için aşağıdaki iki kutuyu işaretleyin.';
     }
 
-    function girisYap() {
+    async function girisYap() {
       if (!onaylandi()) return;
-      const profilId = window.SaglikIziData.tcIleBul(tc.value.trim());
+      const Api = window.SaglikIziApi;
+      let profilId;
+      let token = null;
+      if (Api.canli) {
+        // [Backend bağlantısı] T.C. sunucuda aranır (10.000 sentetik kişi) ve giriş bileti alınır
+        btn.disabled = true;
+        try {
+          ({ profilId, token } = await Api.girisYap(tc.value.trim()));
+        } catch (hata) {
+          tcHata.textContent = hata.message;
+          btn.disabled = false;
+          tc.focus();
+          return;
+        }
+      } else {
+        profilId = window.SaglikIziData.tcIleBul(tc.value.trim());
+      }
       if (!profilId) {
         tcHata.textContent = 'Bu numara demo kayıtlarında yok. Gerçek T.C. kimlik numarası girmeyin.';
         tc.focus();
@@ -81,7 +97,7 @@
       let i = 0;
       (function sonraki() {
         if (i === ADIMLAR.length) {
-          Oturum.ac('birey', { profilId, tcSon: tc.value.trim().slice(-2) });
+          Oturum.ac('birey', { profilId, token, tcSon: tc.value.trim().slice(-2) });
           location.assign('dashboard.html');
           return;
         }
@@ -92,6 +108,7 @@
       })();
     }
 
+    oturumBittiMesaji(document.querySelector('.login-card'), 'index.html');
     if (new URLSearchParams(location.search).has('silindi')) {
       const bilgi = document.createElement('p');
       bilgi.className = 'alert risk-low';
@@ -115,17 +132,40 @@
     });
   }
 
+  /* [Backend bağlantısı] Bilet geçersiz olduğu için girişe dönüldüyse kullanıcıya söylenir */
+  function oturumBittiMesaji(kutu, sayfa) {
+    if (!kutu || !new URLSearchParams(location.search).has('oturum')) return;
+    const bilgi = document.createElement('p');
+    bilgi.className = 'alert risk-medium';
+    bilgi.setAttribute('role', 'status');
+    bilgi.textContent = 'Oturumunuzun süresi doldu ya da sunucu yeniden başlatıldı. Lütfen yeniden giriş yapın.';
+    kutu.prepend(bilgi);
+    history.replaceState(null, '', sayfa);
+  }
+
   /* ---------- Hekim girişi (demo hesap) ---------- */
   function hekimGirisiniKur() {
+    oturumBittiMesaji(document.getElementById('hekim-formu'), 'hekim-giris.html');
     const onay = document.getElementById('onay-gizlilik');
     const btn = document.getElementById('hekim-giris-btn');
     const guncelle = () => { btn.disabled = !onay.checked; };
     onay.addEventListener('change', guncelle);
-    document.getElementById('hekim-formu').addEventListener('submit', (e) => {
+    document.getElementById('hekim-formu').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!onay.checked) return;
       const sicil = document.getElementById('sicil').value.trim().toUpperCase();
       const parola = document.getElementById('parola').value;
+      if (window.SaglikIziApi.canli) {
+        // [Backend bağlantısı] hekim doğrulaması sunucuda; giriş bileti oturuma yazılır
+        try {
+          const { doktor, token } = await window.SaglikIziApi.hekimGirisi(sicil, parola);
+          Oturum.ac('hekim', { doktor, token });
+          location.assign('hekim.html');
+        } catch (hata) {
+          document.getElementById('hekim-hata').textContent = hata.message;
+        }
+        return;
+      }
       if (sicil !== DEMO_HEKIM.sicil || parola !== DEMO_HEKIM.parola) {
         document.getElementById('hekim-hata').textContent = 'Sicil numarası veya parola hatalı. Ekrandaki demo bilgilerini kullanın.';
         return;
@@ -546,7 +586,11 @@
     function katilimDegisti(katiliyor) {
       const once = D.skorHesapla(profilId);
       D.aileKatilimiAyarla(profilId, katiliyor);
-      hazirOlunca(profilId, () => katilimSonucu(once, katiliyor));
+      // [Backend bağlantısı] önce onayı sunucuya kaydet, SONRA verileri yeniden yükle
+      // (yoksa yeniden yükleme sunucudaki eski onayı okuyup düğmeyi geri çevirebilir)
+      window.SaglikIziApi.aileOnayiKaydet(profilId, katiliyor)
+        .catch((hata) => console.error(hata))
+        .then(() => hazirOlunca(profilId, () => katilimSonucu(once, katiliyor)));
     }
 
     function katilimSonucu(once, katiliyor) {
@@ -794,9 +838,21 @@
     }
 
     $('doktor-ad').textContent = Oturum.bilgi().doktor;
-    $('sorgu-formu').addEventListener('submit', (e) => {
+    $('sorgu-formu').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const id = D.tcIleBul($('hasta-tc').value.trim());
+      const tcNo = $('hasta-tc').value.trim();
+      let id;
+      if (window.SaglikIziApi.canli) {
+        // [Backend bağlantısı] hasta sunucuda aranır (yalnızca hekim bileti ile)
+        try {
+          id = await window.SaglikIziApi.hekimHastaAra(tcNo);
+        } catch (hata) {
+          sorguCiz(hata.message);
+          return;
+        }
+      } else {
+        id = D.tcIleBul(tcNo);
+      }
       if (!id) { sorguCiz('Kayıt bulunamadı. Yalnızca demo numaralarını kullanın.'); return; }
       const o = Oturum.bilgi();
       if (o.hastaId) D.erisimKaldir(o.hastaId);
@@ -975,6 +1031,9 @@
     hekimGirisiniKur();
   } else if (!oturum || (GEREKEN_ROL[sayfa] && oturum.rol !== GEREKEN_ROL[sayfa])) {
     location.replace(GIRIS_SAYFASI[GEREKEN_ROL[sayfa] || 'birey']);
+  } else if (window.SaglikIziApi.canli && !oturum.token) {
+    // [Backend bağlantısı] Canlı modda biletsiz oturum (ör. sunucu bağlantısından önce açılmış) geçersizdir
+    window.SaglikIziApi.oturumBitti();
   } else if (sayfa === 'dashboard') {
     hazirOlunca(oturum.profilId, dashboardKur);
   } else if (sayfa === 'hekim') {

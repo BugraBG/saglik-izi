@@ -1,5 +1,5 @@
 /* Sağlık İzi – service worker (ağ öncelikli, çevrimdışıyken önbellek) */
-const CACHE = 'saglik-izi-v14';
+const CACHE = 'saglik-izi-v15';
 const DOSYALAR = [
   './',
   'index.html',
@@ -21,7 +21,10 @@ const DOSYALAR = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DOSYALAR)).then(() => self.skipWaiting()));
+  // [Backend bağlantısı] cache: 'reload' → kurulumda tarayıcının HTTP önbelleğindeki eski kopyalar alınmaz
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(DOSYALAR.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -37,7 +40,9 @@ self.addEventListener('fetch', (e) => {
   if (istek.method !== 'GET' || new URL(istek.url).origin !== self.location.origin) return;
 
   e.respondWith(
-    fetch(istek)
+    // [Backend bağlantısı] cache: 'no-cache' → her seferinde sunucuya sorulur (değişmediyse 304, hızlı);
+    // yoksa tarayıcı önbelleği eski JS dosyasını sorgusuz verebiliyordu
+    fetch(istek, { cache: 'no-cache' })
       .then((yanit) => {
         if (yanit.ok) {
           const kopya = yanit.clone();

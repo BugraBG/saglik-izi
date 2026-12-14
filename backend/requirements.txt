@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0
+psycopg[binary]
+python-dotenv
+faker
+pandas
+scikit-learn
+xgboost
+shap

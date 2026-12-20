@@ -39,8 +39,8 @@ log = logging.getLogger("saglik_izi.kimlik")
 #   3) hiçbiri yok ve SAGLIK_IZI_ORTAM != "uretim": ekranda gösterilen DEMO parolasının ÖZETİ kullanılır (demo akışı bozulmaz)
 #   4) SAGLIK_IZI_ORTAM == "uretim" ve (1)/(2) yok: hekim girişi KAPALI kalır (güvenli varsayılan = reddet)
 # Sicil: SAGLIK_IZI_HEKIM_SICIL (varsayılan DR-1001), ad: SAGLIK_IZI_HEKIM_AD.
-_DEMO_PAROLA_OZETI = ("pbkdf2_sha256$240000$5361676c696b497a69446572736f31$"
-                      "63296d4a8aeb090ddc9e51bc30051018740760db11a4dc347c175687fc7a80d5")
+_DEMO_PAROLA_OZETI = ("pbkdf2_sha256$600000$fade67aacdb68c454619c86318aaa559$"
+                      "f6ba6e7e8ae271f5c8177228e4de696a4f13d1edc636fc737452e53dc915782b")
 _SAHTE_OZET = parola.ozet_uret("giris-yok", tuz=b"sahte-tuz-sabit-1")    # bilinmeyen sicilde de aynı hesaplama süresi
 
 
@@ -307,6 +307,8 @@ def hekim_girisi(g: HekimGirisi, http: Request):
         log.warning("hekim girişi başarısız sicil#%s", _maske(sicil))
         raise HTTPException(401, detail="Sicil numarası veya parola hatalı.")
     _basarisiz.pop(f"sicil:{sicil}", None)                    # başarılı girişte yalnızca o sicilin sayacı sıfırlanır
+    if parola.yenilenmeli(hekim["ozet"]):
+        log.warning("hekim parola özeti güncel ayardan zayıf (sicil#%s); `python -m app.parola` ile yenileyin", _maske(sicil))
     belirtec = _belirtec_ver(Kimlik("hekim", None, hekim["ad"], time.time() + BELIRTEC_OMRU, sicil))
     return {"access_token": belirtec, "token_type": "Bearer", "expires_in": BELIRTEC_OMRU, "doktor": hekim["ad"]}
 

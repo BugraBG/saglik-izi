@@ -12,7 +12,7 @@ import hmac
 import secrets
 
 ALGORITMA = "pbkdf2_sha256"
-YINELEME = 240_000
+YINELEME = 600_000       # OWASP Password Storage Cheat Sheet: PBKDF2-HMAC-SHA256 için 600.000
 
 
 def ozet_uret(parola: str, tuz: bytes | None = None, yineleme: int = YINELEME) -> str:
@@ -32,6 +32,16 @@ def dogrula(parola: str, kayit: str) -> bool:
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(hesap, beklenen)
+
+
+def yenilenmeli(kayit: str) -> bool:
+    """Özet bugünkü ayardan zayıfsa (daha az yineleme ya da başka algoritma) True. Eski özet doğrulanmaya devam eder;
+    yenisi `python -m app.parola` ile üretilir."""
+    try:
+        alg, yineleme, _, _ = kayit.split("$")
+        return alg != ALGORITMA or int(yineleme) < YINELEME
+    except (ValueError, TypeError, AttributeError):
+        return True
 
 
 if __name__ == "__main__":

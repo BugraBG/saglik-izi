@@ -1,5 +1,5 @@
 /* Sağlık İzi – service worker (ağ öncelikli, çevrimdışıyken önbellek) */
-const CACHE = 'saglik-izi-v24';   // v24: hekim sorgu etiketi canlı modda 'Hastayı aç' (hekim.html, app.js), api-service.js yorumu; v23: hasta aramasi POST (api-service.js); v22: Brier 5 basamak (app.js); v21: SHAP açıklamaları ve tek sütun düzeni (app.js, style.css); v20: yönlü SHAP bölümü ve model notu (app.js, mock-data.js, style.css); v19: denetim bölümü (gecmis-ui.js, mock-gecmis.js, api-service.js, mock-data.js, dashboard.html); v18: sağlık geçmişi (gecmis-ui.js, mock-gecmis*.js); v17: arayüz yenileme (style.css, ui-fx.js, HTML'ler); v16: canlı risk analizi (api-service.js, mock-data.js, app.js, dashboard.html değişti)
+const CACHE = 'saglik-izi-v25';   // v25: /api ve /mock yanıtları önbelleğe hiç alınmaz (sw.js); v24: hekim sorgu etiketi canlı modda 'Hastayı aç' (hekim.html, app.js), api-service.js yorumu; v23: hasta aramasi POST (api-service.js); v22: Brier 5 basamak (app.js); v21: SHAP açıklamaları ve tek sütun düzeni (app.js, style.css); v20: yönlü SHAP bölümü ve model notu (app.js, mock-data.js, style.css); v19: denetim bölümü (gecmis-ui.js, mock-gecmis.js, api-service.js, mock-data.js, dashboard.html); v18: sağlık geçmişi (gecmis-ui.js, mock-gecmis*.js); v17: arayüz yenileme (style.css, ui-fx.js, HTML'ler); v16: canlı risk analizi (api-service.js, mock-data.js, app.js, dashboard.html değişti)
 const DOSYALAR = [
   './',
   'index.html',
@@ -39,9 +39,13 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Sağlık verisi taşıyan yollar: API aynı adresten sunulsa bile Cache Storage'a yazılmaz (bu önbellek HTTP no-store'a uymaz)
+const SAGLIK_VERISI = /^\/(api|mock)\//;
+
 self.addEventListener('fetch', (e) => {
   const istek = e.request;
-  if (istek.method !== 'GET' || new URL(istek.url).origin !== self.location.origin) return;
+  const adres = new URL(istek.url);
+  if (istek.method !== 'GET' || adres.origin !== self.location.origin || SAGLIK_VERISI.test(adres.pathname)) return;
 
   e.respondWith(
     // [Backend bağlantısı] cache: 'no-cache' → her seferinde sunucuya sorulur (değişmediyse 304, hızlı);

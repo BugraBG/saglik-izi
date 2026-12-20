@@ -70,13 +70,18 @@ app.add_middleware(
 )
 
 HASTA_ARA_YOLU = "/api/hekim/hasta-ara"
+SAGLIK_VERISI_ONEKLERI = ("/api/", "/mock/")
 
 
 @app.middleware("http")
-async def hasta_ara_onbellek_yok(request: Request, call_next):
-    """Hasta arama yanıtlarının (başarılı ve hatalı, 401/405/422 dahil) önbelleğe alınmasını engeller."""
+async def guvenlik_basliklari(request: Request, call_next):
+    """OWASP REST Security Cheat Sheet başlıkları. Sağlık verisi taşıyan uçların (/api, /mock) yanıtları, hatalı olanlar
+    (401/403/405/422) dahil, hiçbir önbellekte saklanmaz. Kök ve /docs önbellek kuralından muaftır."""
     yanit = await call_next(request)
-    if request.url.path == HASTA_ARA_YOLU:
+    yanit.headers["X-Content-Type-Options"] = "nosniff"
+    yanit.headers["X-Frame-Options"] = "DENY"
+    yanit.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    if request.url.path.startswith(SAGLIK_VERISI_ONEKLERI):
         yanit.headers["Cache-Control"] = "no-store"
     return yanit
 

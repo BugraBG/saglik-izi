@@ -59,6 +59,21 @@ def test_ozet_dogrulama_ve_bozuk_bicim():
         assert parola.dogrula("abc12345", bozuk) is False
 
 
+def test_yineleme_owasp_alt_sinirinda_ve_eski_ozet_hala_gecerli():
+    assert parola.YINELEME >= 600_000
+    assert not parola.yenilenmeli(kimlik._DEMO_PAROLA_OZETI)
+    eski = parola.ozet_uret("abc12345", yineleme=240_000)
+    assert parola.dogrula("abc12345", eski)                         # biçim yinelemeyi sakladığı için eski özet çalışır
+    assert parola.yenilenmeli(eski) and parola.yenilenmeli("bozuk")
+
+
+def test_eski_ozetle_giriste_uyari_yazilir_parola_yazilmaz(istemci, monkeypatch, caplog):
+    monkeypatch.setenv("SAGLIK_IZI_HEKIM_PAROLA_OZETI", parola.ozet_uret("Eski-Parola-77", yineleme=240_000))
+    with caplog.at_level(logging.WARNING, logger="saglik_izi.kimlik"):
+        assert _giris(istemci, p="Eski-Parola-77").status_code == 200
+    assert "yenileyin" in caplog.text and "Eski-Parola-77" not in caplog.text and "DR-1001" not in caplog.text
+
+
 def test_basarisiz_denemeler_kilitler_dogru_parola_da_reddedilir(istemci):
     for i in range(kimlik.SICIL_LIMITI):
         assert _giris(istemci, p=f"yanlis{i}").status_code == 401
@@ -111,3 +126,18 @@ def test_edevlet_numara_taramasi_sinirlanir(istemci):
 def test_gecerli_edevlet_girisi_sayilmaz(istemci):
     for _ in range(kimlik.ISTEMCI_LIMITI + 5):
         assert istemci.post("/mock/edevlet/authorize", json={"tc": "00000000045"}).status_code == 200
+
+
+def test_saglik_verisi_yanitlari_onbellege_alinmaz_ve_guvenlik_basliklari_var(istemci, bilet45):
+    from tests.conftest import baslik
+    yanitlar = [istemci.get("/mock/enabiz/fhir/Patient/SNT-0045", headers=baslik(bilet45)),
+                istemci.get("/mock/enabiz/fhir/Condition?patient=SNT-0045"),              # biletsiz: 401
+                istemci.get("/mock/enabiz/fhir/metadata"),
+                istemci.get("/api/erisim/SNT-0045", headers=baslik(bilet45))]
+    assert [r.status_code for r in yanitlar] == [200, 401, 200, 200]
+    for r in yanitlar:
+        assert r.headers["cache-control"] == "no-store"
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["content-security-policy"] == "frame-ancestors 'none'"
+    kok = istemci.get("/")
+    assert kok.headers["x-content-type-options"] == "nosniff" and kok.headers.get("cache-control") != "no-store"

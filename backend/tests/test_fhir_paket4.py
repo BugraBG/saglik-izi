@@ -7,8 +7,8 @@ from datetime import date
 import pytest
 from sqlalchemy import func, select
 
-from app import fhir
-from app.gecmis_modeller import AlerjiKaydi, IlacDonemi
+from app import fhir, iliski
+from app.gecmis_modeller import AlerjiKaydi, IlacDonemi, TedaviIliskisi
 from app.main import app
 from app.modeller import Alerji, Ilac, Kisi
 from tests.conftest import baslik
@@ -113,10 +113,16 @@ def test_ilac_api_durum_ve_tarihler_kaynak_kayitlarla_tutarli(istemci, bilet_hek
 
 
 def test_ilac_api_gecmis_ilac_bitis_tarihiyle_gelir(istemci, bilet_hekim, db):
-    """Dönem kaydında bitmiş ve ilaç tablosunda olmayan bir ilacı olan kişi: 'completed' + end döner."""
+    """Dönem kaydında bitmiş ve ilaç tablosunda olmayan bir ilacı olan kişi: 'completed' + end döner.
+    Aday, DR-1001'in bugün aktif tedavi ilişkisi olan hastalardan ve sabit sırayla seçilir; yoksa hekim 403 alır."""
+    iliskili = select(TedaviIliskisi.id).where(TedaviIliskisi.hekim_sicil == "DR-1001",
+                                               TedaviIliskisi.hasta_id == IlacDonemi.kisi_id,
+                                               *iliski.aktif_kosulu(iliski.bugun()))
     satir = db.execute(
         select(IlacDonemi.kisi_id, IlacDonemi.ilac_ad).where(IlacDonemi.bitis.is_not(None))
         .where(~select(Ilac.id).where(Ilac.kisi_id == IlacDonemi.kisi_id, Ilac.ad == IlacDonemi.ilac_ad).exists())
+        .where(iliskili.exists())
+        .order_by(IlacDonemi.kisi_id, IlacDonemi.ilac_ad)
         .limit(1)).first()
     assert satir is not None
     kisi, ad = satir

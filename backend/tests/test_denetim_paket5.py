@@ -477,7 +477,8 @@ def test_hassas_bilgi_kayda_ve_gunluge_sizmaz(istemci, bilet_hekim, bilet45, bil
     istemci.get(f"/api/aile-gecmisi/{HASTA}", headers=baslik(bilet45))
     istemci.post("/api/hekim/giris", json={"sicil": "DR-1001", "parola": "yanlis-parola-123"})
     tum = " ".join(_metin(s) for s in _yeniler(db, once)) + _gunluk(caplog)
-    for gizli in ("11111111111", "hba1c", "4548", SIFRE, "yanlis-parola-123", bilet_hekim, bilet45, bilet82, "SNT-0082"):
+    # LOINC kodu tam yazılır: yalnızca "4548" zaman damgasının mikrosaniyesinde (ör. .454881) rastlantıyla geçebiliyor
+    for gizli in ("11111111111", "hba1c", "4548-4", SIFRE, "yanlis-parola-123", bilet_hekim, bilet45, bilet82, "SNT-0082"):
         assert gizli not in tum, gizli
     for s in _yeniler(db, once):
         assert s.zaman and not hasattr(s, "ip") and not hasattr(s, "oturum")

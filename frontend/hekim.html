@@ -37,10 +37,12 @@
         </div>
         <a class="btn btn-primary" href="doktor-ozeti.html">Klinik özet (PDF)</a>
         <div class="patient-score">
-          <div class="score" id="hasta-skor"></div>
-          <div class="muted small">Sağlık İzi Skoru</div>
+          <div class="score-ring sm"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="ringGradH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a7a83"/><stop offset="1" stop-color="#2a9fd4"/></linearGradient></defs><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" cx="60" cy="60" r="52"/></svg><div class="score" id="hasta-skor"></div></div>
+          <div class="muted small">Sağlık İzi<br>Skoru</div>
         </div>
       </div>
+
+      <div class="kpis" id="h-kpi" aria-label="Hasta özeti sayıları"></div>
 
       <div class="clinical three">
         <article class="card">
@@ -63,12 +65,13 @@
         <article class="card">
           <h2>En Yüksek Riskler</h2>
           <div id="h-riskler"></div>
+          <div class="radar-box"><canvas id="h-radar" role="img"></canvas></div>
         </article>
         <article class="card">
           <h2>Yapay Zekâ Karar Destek Özeti</h2>
           <p class="ai-box" id="h-ozet"></p>
           <p><strong>Özet karar desteği amaçlıdır, klinik değerlendirmenin yerini almaz.</strong></p>
-          <p class="muted small">Prototipte bu metin kural tabanlı şablonlardan üretilir; bağlı bir yapay zekâ modeli yoktur.</p>
+          <p class="muted small" id="h-ozet-not">Prototipte bu metin kural tabanlı şablonlardan üretilir; bağlı bir yapay zekâ modeli yoktur.</p>
         </article>
       </div>
 
@@ -89,9 +92,43 @@
         <p class="muted small" id="test-durum" role="status"></p>
       </article>
 
-      <h2 style="margin-top:1.5rem">Hastalığa Göre Tedavi Sonuçları</h2>
+      <h2 style="margin-top:1.5rem">Güncel Tedavi İzlemi (2026)</h2>
       <div class="disease-grid" id="h-hastalik"></div>
       <p class="muted small">Sentetik değerlerin tedavi öncesi/sonrası karşılaştırmasıdır; nedensellik göstermez ve tedavi önerisi değildir. Eşikler demo değerleridir. Yorumlar kural tabanlı şablonlardan üretilir; bağlı bir yapay zekâ modeli yoktur.</p>
+
+      <!-- Sağlık geçmişi bölümleri (A–E): veri backend /api/gecmis, /api/aile-gecmisi, /api/karar-destek veya simülasyon -->
+      <nav class="alt-nav" aria-label="Bölümler">
+        <a href="#b-tani">B · Hastalık geçmişi</a><a href="#b-tedavi">C · Tedavi geçmişi analizi</a>
+        <a href="#b-aile">D · Ailevi Hastalık ve Tedavi Geçmişi Analizi</a><a href="#b-kd">E · Karar destek özeti</a>
+      </nav>
+      <p class="muted small" id="h-g-kaynak"></p>
+      <details class="acilir card" id="b-tani" open style="margin-top:1rem">
+        <summary><h2>Hastalık Geçmişi ve Zaman Çizelgesi</h2></summary>
+        <div id="h-g-tani"></div>
+        <h3>Zaman çizelgesi</h3>
+        <div id="h-g-zaman-liste"></div>
+        <h3>İlaç kullanım dönemleri</h3>
+        <div id="h-g-gantt"></div>
+        <div id="h-g-ek"></div>
+      </details>
+
+      <details class="acilir card" id="b-tedavi" open style="margin-top:1rem">
+        <summary><h2>Tedavi Geçmişi Analizi</h2></summary>
+        <p class="muted small">Tedavi öncesi ve sonrası ölçümlerin karşılaştırmasıdır. Gözlenen değişim ile kanıtlanmış tedavi etkisi farklı şeylerdir.</p>
+        <div id="h-g-tedavi"></div>
+        <div id="h-g-eksik"></div>
+      </details>
+
+      <details class="acilir card" id="b-aile" open style="margin-top:1rem">
+        <summary><h2>Ailevi Hastalık ve Tedavi Geçmişi Analizi</h2></summary>
+        <div id="h-aile-tedavi"></div>
+      </details>
+
+      <details class="acilir card" id="b-kd" open style="margin-top:1rem">
+        <summary><h2>Yapay Zekâ Karar Destek Özeti (yapılandırılmış)</h2></summary>
+        <div id="h-kd"></div>
+      </details>
+
     </section>
 
     <section id="gorunum-sorgu" hidden>
@@ -99,9 +136,10 @@
         <h1>Hasta sorgula</h1>
         <form id="sorgu-formu" class="test-form" novalidate>
           <label>Hastanın T.C. kimlik no <input id="hasta-tc" inputmode="numeric" maxlength="11" autocomplete="off"></label>
-          <button type="submit" class="btn btn-primary">Hasta onayı iste</button>
+          <button type="submit" class="btn btn-primary" id="sorgu-dugme">Hasta onayı iste</button>
         </form>
         <p class="muted small">Demo numaraları: 00000000045 veya 00000000082.</p>
+        <p class="muted small" id="sorgu-ipucu" hidden>Canlı modda hasta onayı istenmez: erişim, hekimin hastayla aktif (sentetik) tedavi ilişkisine bağlıdır. İlişki yoksa veya hasta sizi engellemişse erişim reddedilir; her açış hastanın erişim kaydına yazılır.</p>
         <p id="sorgu-durum" role="status"></p>
         <div id="onay-bekleme" class="alert risk-mid" hidden>
           <h3>Hasta onayı bekleniyor</h3>
@@ -129,8 +167,13 @@
 
   <footer class="disclaimer">Bu ekran sentetik bir hasta profiliyle hazırlanmış prototip görünümüdür. Sonuçlar istatistiksel risk analizidir, tıbbi teşhis değildir.</footer>
 
+  <script src="js/vendor/chart.umd.min.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/mock-gecmis-veri.js"></script>
+  <script src="js/mock-gecmis.js"></script>
   <script src="js/api-service.js"></script>
+  <script src="js/gecmis-ui.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/ui-fx.js"></script>
 </body>
 </html>

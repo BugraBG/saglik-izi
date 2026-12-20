@@ -15,10 +15,11 @@
 
     <div class="tabs" role="tablist" aria-label="Panel bölümleri">
       <button type="button" class="tab" role="tab" id="tab-ozet" data-tab="ozet" aria-controls="panel-ozet">Özet</button>
-      <button type="button" class="tab" role="tab" id="tab-riskler" data-tab="riskler" aria-controls="panel-riskler">Riskler</button>
+      <button type="button" class="tab" role="tab" id="tab-riskler" data-tab="riskler" aria-controls="panel-riskler">Ayrıntılar</button>
       <button type="button" class="tab" role="tab" id="tab-ilaclar" data-tab="ilaclar" aria-controls="panel-ilaclar">İlaçlarım</button>
       <button type="button" class="tab" role="tab" id="tab-tedavi" data-tab="tedavi" aria-controls="panel-tedavi">Tedavi takibi</button>
       <button type="button" class="tab" role="tab" id="tab-taramalar" data-tab="taramalar" aria-controls="panel-taramalar">Taramalar</button>
+      <button type="button" class="tab" role="tab" id="tab-gecmis" data-tab="gecmis" aria-controls="panel-gecmis">Geçmişim</button>
       <button type="button" class="tab" role="tab" id="tab-aile" data-tab="aile" aria-controls="panel-aile">Aile analizi</button>
     </div>
 
@@ -48,49 +49,55 @@
       <div class="span-all-ov" id="aile-bant"></div>
 
       <article class="card c-score">
-        <h2>Sağlık İzi Skoru</h2>
+        <h2>Genel durumunuz</h2>
+        <p class="calm-lead" id="durum-mesaj"></p>
         <div class="score-head">
-          <div class="score"><span id="skor"></span> <small>/ 100</small></div>
-          <div>
-            <span class="badge chip-delta" id="skor-degisim"></span>
-            <div class="muted small">son 3 ayda</div>
-          </div>
+          <span class="badge chip-delta" id="skor-degisim"></span>
+          <span class="muted small" id="skor-degisim-etiket">son 3 ayda</span>
+          <span class="muted small score-line">Sağlık İzi Skoru: <strong id="skor"></strong> / 100</span>
         </div>
         <div class="chart-box"><canvas id="trend-grafik" role="img"></canvas></div>
+        <p class="muted small" id="trend-mesaj" hidden></p>
       </article>
 
       <article class="card c-systems">
-        <h2>Vücut Sistemlerine Göre Risk</h2>
-        <div id="ozet-sistemler"></div>
+        <h2>Sağlığınızın genel görünümü</h2>
+        <p class="muted small">Bir başlığa dokunarak kısa açıklamayı görebilirsiniz.</p>
+        <div class="body-grid">
+          <div class="body-map" id="beden-harita"></div>
+          <div id="ozet-sistemler"></div>
+        </div>
       </article>
 
-      <article class="card c-third">
-        <h2>İlaç Uyarıları</h2>
+      <article class="card c-half">
+        <h2>Yaklaşan kontrollerim</h2>
+        <ul class="list timeline" id="ozet-taramalar"></ul>
+      </article>
+
+      <article class="card c-half">
+        <h2>Doktorunuza danışabileceğiniz notlar</h2>
         <div class="stack" id="ozet-uyarilar"></div>
       </article>
 
-      <article class="card c-third">
-        <h2>Yaklaşan Taramalar</h2>
-        <ul class="list" id="ozet-taramalar"></ul>
-      </article>
 
-      <article class="card c-third">
-        <h2>Skoru Etkileyen Faktörler</h2>
-        <div class="factor-box"><canvas id="faktor-grafik" role="img"></canvas></div>
-        <ul class="list legend" id="faktor-liste"></ul>
-      </article>
     </section>
 
     <!-- Riskler -->
     <section id="panel-riskler" role="tabpanel" aria-labelledby="tab-riskler" class="grid" hidden>
       <article class="card span-all">
-        <h2>Dikkat etmeniz gerekenler</h2>
+        <h2>Kendinize iyi bakmak için</h2>
         <div class="stack" id="dikkat-listesi"></div>
         <p class="muted small">Genel farkındalık bilgisidir; teşhis veya tedavi önerisi değildir.</p>
       </article>
       <article class="card">
-        <h2>Vücudumdaki riskler</h2>
+        <h2>Vücut sistemleri</h2>
         <div id="risk-sistemler"></div>
+      </article>
+      <article class="card">
+        <h2>Skorunuzu etkileyenler</h2>
+        <div class="factor-box"><canvas id="faktor-grafik" role="img"></canvas></div>
+        <ul class="list legend" id="faktor-liste"></ul>
+        <p class="muted small" id="faktor-not"></p>
       </article>
       <article class="card">
         <h2>Hastalıklarım</h2>
@@ -107,12 +114,12 @@
     <section id="panel-ilaclar" role="tabpanel" aria-labelledby="tab-ilaclar" class="grid" hidden>
       <article class="card">
         <h2>Kullandığım ilaçlar</h2>
-        <ul class="list" id="ilac-liste"></ul>
+        <ul class="list pills" id="ilac-liste"></ul>
         <h3 style="margin-top:1rem">Alerjiler</h3>
         <p id="alerji-liste"></p>
       </article>
       <article class="card">
-        <h2>Uyarılar</h2>
+        <h2>Dikkat notları</h2>
         <div class="stack" id="ilac-uyarilar"></div>
       </article>
       <article class="card span-all">
@@ -144,7 +151,35 @@
     <section id="panel-taramalar" role="tabpanel" aria-labelledby="tab-taramalar" hidden>
       <article class="card">
         <h2>Tarama ve kontrol takvimi</h2>
-        <ul class="list" id="tum-taramalar"></ul>
+        <ul class="list timeline" id="tum-taramalar"></ul>
+      </article>
+    </section>
+
+    <!-- Sağlık geçmişi haritası -->
+    <section id="panel-gecmis" role="tabpanel" aria-labelledby="tab-gecmis" class="stack" hidden>
+      <article class="card yumusak">
+        <h2>Sağlık geçmişim</h2>
+        <div id="b-g-ozet"></div>
+      </article>
+      <article class="card">
+        <h2>Zaman içinde yaşadıklarım</h2>
+        <p class="muted small">Muayeneler, teşhisler, ilaçlar ve tetkikler tarih sırasıyla.</p>
+        <div id="b-g-zaman"></div>
+      </article>
+      <article class="card">
+        <h2>İlaç kullanım geçmişim</h2>
+        <p class="muted small">Çubuklar ilacı kullandığınız dönemleri gösterir.</p>
+        <div id="b-g-ilac"></div>
+      </article>
+      <article class="card">
+        <h2>Test sonuçlarım ve tedavi dönemleri</h2>
+        <div id="b-g-tedavi"></div>
+        <p class="muted small" id="b-g-not"></p>
+      </article>
+      <article class="card yumusak">
+        <h2>Kim baktı, hangi izinleri verdiniz?</h2>
+        <p class="muted small">Verinize yapılan erişimler ve izin değişiklikleriniz tarih sırasıyla. Hekim adı gösterilmez.</p>
+        <div id="b-denetim"></div>
       </article>
     </section>
 
@@ -157,6 +192,11 @@
           <strong>Aile analizine katılıyorum</strong>
         </label>
         <p id="aile-durum" aria-live="polite"></p>
+        <label class="join">
+          <input type="checkbox" role="switch" class="switch" id="tedavi-onay">
+          <strong>Tedavi geçmişimin yakınımın hekimine, kimliğim gösterilmeden, gösterilmesine izin veriyorum</strong>
+        </label>
+        <p class="muted small" id="tedavi-onay-durum" aria-live="polite">Bu izin, yukarıdaki aile analizi onayından ayrıdır. Kapalıyken tedavi geçmişiniz hiçbir yakınınızın hekimine gösterilmez.</p>
         <ul>
           <li>Katılırsanız onay veren yakınlarınız risk hesabınıza eklenir.</li>
           <li>Sizin hastalık grubunuz da aile analizine katılan onaylı yakınlarınızın hesabında kullanılabilir.</li>
@@ -183,7 +223,11 @@
 
   <script src="js/vendor/chart.umd.min.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/mock-gecmis-veri.js"></script>
+  <script src="js/mock-gecmis.js"></script>
   <script src="js/api-service.js"></script>
+  <script src="js/gecmis-ui.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/ui-fx.js"></script>
 </body>
 </html>

@@ -178,8 +178,8 @@
   }
 
   /** Hekimin erişimi: yalnızca bu oturumun talebi hasta tarafından onaylandıysa.
-   *  [Backend bağlantısı] Canlı modda e-Nabız modeli: hekim açtığı hastayı görür; yetkiyi sunucu denetler
-   *  (hasta hekimi engellediyse veri istekleri 403 döner). */
+   *  [Backend bağlantısı] Canlı modda (simüle e-Nabız) hasta onayı beklenmez; yetkiyi sunucu denetler: aktif sentetik
+   *  tedavi ilişkisi yoksa ya da hasta hekimi engellediyse veri istekleri 403 döner. */
   function hekimErisimi() {
     const o = Oturum.bilgi();
     if (window.SaglikIziApi.canli) return (o && o.hastaId) || null;
@@ -303,7 +303,7 @@
   function dashboardKur() {
     const D = window.SaglikIziData;
     const $ = (id) => document.getElementById(id);
-    const SEKMELER = ['ozet', 'riskler', 'ilaclar', 'tedavi', 'taramalar', 'aile'];
+    const SEKMELER = ['ozet', 'riskler', 'ilaclar', 'tedavi', 'taramalar', 'gecmis', 'aile'];
     let testGrafik = null;
     const FAKTOR_RENKLERI = ['#6d4bb3', '#0b6e75', '#d9822b', '#3d7fc4'];
     const hareketsiz = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -312,6 +312,7 @@
     let trendGrafik = null;
     let faktorGrafik = null;
     let bildirimZamani = null;
+    let gecmisYuklendi = false;
 
     function bildir(mesaj) {
       clearTimeout(bildirimZamani);
@@ -329,7 +330,12 @@
         $('panel-' + s).hidden = !secili;
       });
       if (location.hash !== '#' + ad) history.replaceState(null, '', '#' + ad);
+      if (ad === 'gecmis' && !gecmisYuklendi && window.SaglikIziGecmisUi) {
+        gecmisYuklendi = true;
+        window.SaglikIziGecmisUi.bireyCiz(profilId).catch((x) => { gecmisYuklendi = false; console.warn('Geçmiş yüklenemedi', x); });
+      }
       if (ad === 'tedavi' && testGrafik) testGrafik.resize();
+      if (ad === 'riskler' && faktorGrafik) faktorGrafik.resize();
     }
 
     /* ---------- Tedavi takibi ---------- */
@@ -342,8 +348,8 @@
       if (!testGrafik) {
         testGrafik = new Chart(tuval, {
           type: 'line',
-          data: { labels: [], datasets: [{ data: [], borderColor: '#0b6e75', borderWidth: 3, pointRadius: 5 }] },
-          options: { maintainAspectRatio: false, animation: hareketsiz ? false : { duration: 400 },
+          data: { labels: [], datasets: [{ data: [], borderColor: '#0a7a83', backgroundColor: 'rgba(10,122,131,0.10)', fill: true, tension: 0.3, borderWidth: 3, pointRadius: 5, pointBackgroundColor: '#fff', pointBorderColor: '#0a7a83', pointBorderWidth: 2 }] },
+          options: { maintainAspectRatio: false, animation: hareketsiz ? false : { duration: 1000, easing: 'easeOutQuart' },
                      plugins: { legend: { display: false } }, scales: { y: { grace: '15%' } } }
         });
       }
@@ -381,24 +387,76 @@
         $('tab-' + yeni).focus();
         e.preventDefault();
       });
+      // Vücut haritası: bölgeye tıklayınca ilgili açıklama açılır
+      const bolgeAc = (e) => {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+        const g = e.target.closest && e.target.closest('[data-zone]');
+        if (!g) return;
+        e.preventDefault();
+        const hedef = document.querySelector(`#ozet-sistemler details[data-z="${g.dataset.zone}"]`);
+        if (!hedef) return;
+        document.querySelectorAll('#ozet-sistemler details').forEach((x) => { if (x !== hedef) x.open = false; x.classList.remove('flash'); });
+        hedef.open = true;
+        hedef.classList.add('flash');
+        hedef.scrollIntoView({ behavior: hareketsiz ? 'auto' : 'smooth', block: 'nearest' });
+      };
+      $('beden-harita').addEventListener('click', bolgeAc);
+      $('beden-harita').addEventListener('keydown', bolgeAc);
       window.addEventListener('hashchange', () => sekmeAc(location.hash.slice(1)));
       sekmeAc(location.hash.slice(1));
     }
 
     /* ---------- Parçalar ---------- */
+    // Birey görünümü bilerek sakindir: yüzde/risk sayısı yok, kırmızı yok. Ayrıntılı sayılar hekim panelindedir.
+    const SAKIN = {
+      'Düşük':  { sinif: 'soft-low',  etiket: 'Düşük düzey',           seviye: 1 },
+      'Orta':   { sinif: 'soft-mid',  etiket: 'Takipte',          seviye: 2 },
+      'Yüksek': { sinif: 'soft-high', etiket: 'Konuşmaya değer',  seviye: 3 }
+    };
+    const sakin = (duzey) => SAKIN[duzey] || SAKIN['Orta'];
+    const seviyeNoktalari = (n) => `<span class="steps" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+
+    // Sistem adını vücut haritasındaki bölgeye eşler (ad bilinmiyorsa bölge çizilmez)
+    const bolge = (ad) => {
+      const a = String(ad).toLocaleLowerCase('tr-TR');
+      return a.includes('kalp') ? 'kalp' : a.includes('solunum') ? 'solunum' : a.includes('bağış') ? 'bagisiklik' : a.includes('sindirim') ? 'sindirim' : '';
+    };
+
+    /** Yaratıcı görünüm: vücut haritası. Bölge renkleri sistem düzeyinden gelir; ayrı bir hesap yoktur. */
+    function bedenHaritasi(sistemler) {
+      const d = {};
+      sistemler.forEach((s) => { const b = bolge(s.ad); if (b) d[b] = s; });
+      const z = (b, ad, govde) => d[b]
+        ? `<g class="zone ${sakin(d[b].duzey).sinif}" data-zone="${b}" tabindex="0" role="button" aria-label="${k(d[b].ad)}: ${sakin(d[b].duzey).etiket}"><title>${k(d[b].ad)}: ${sakin(d[b].duzey).etiket}</title>${govde}</g>`
+        : '';
+      return `
+      <svg viewBox="0 0 220 420" class="body-svg" role="group" aria-label="Vücut haritası">
+        <defs><linearGradient id="govdeGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9eef0"/><stop offset="1" stop-color="#c3e0e4"/></linearGradient></defs>
+        ${d.bagisiklik ? `<g class="zone aura ${sakin(d.bagisiklik.duzey).sinif}" data-zone="bagisiklik" tabindex="0" role="button" aria-label="${k(d.bagisiklik.ad)}: ${sakin(d.bagisiklik.duzey).etiket}"><title>${k(d.bagisiklik.ad)}: ${sakin(d.bagisiklik.duzey).etiket}</title><rect class="aura-line" x="30" y="4" width="160" height="412" rx="80"/></g>` : ''}
+        <g class="body">
+          <circle cx="110" cy="46" r="24" fill="url(#govdeGrad)"/>
+          <path d="M70 94c0-8 18-14 40-14s40 6 40 14l8 78c1 8-12 10-14 2l-6-48h-6v128l-6 100c-1 10-14 10-15 0l-7-96h-8l-7 96c-1 10-14 10-15 0l-6-100V126h-6l-6 48c-2 8-15 6-14-2z" fill="url(#govdeGrad)"/>
+        </g>
+        ${z('solunum', 'Solunum', '<ellipse class="blob" cx="88" cy="126" rx="14" ry="25"/><ellipse class="blob" cx="132" cy="126" rx="14" ry="25"/>')}
+        ${z('kalp', 'Kalp', '<g class="heart"><circle class="blob" cx="112" cy="140" r="12"/><path class="glyph" d="M112 146c-6-4.500-8.500-7-8.500-10a3.800 3.800 0 0 1 8.500-1 3.800 3.800 0 0 1 8.500 1c0 3-2.500 5.500-8.500 10z"/></g>')}
+        ${z('sindirim', 'Sindirim', '<ellipse class="blob" cx="110" cy="216" rx="27" ry="25"/>')}
+      </svg>
+      <p class="body-hint muted small">Renkli bölgelere dokunarak açıklamayı görün.</p>`;
+    }
+
     const sistemHtml = (s) => `
-      <div class="system">
-        <div class="system-head">
-          <span>${k(s.ad)}</span>
-          <span class="badge ${RISK_SINIFI[s.duzey]}">%${s.risk} ${s.duzey}</span>
-        </div>
-        <div class="meter ${RISK_SINIFI[s.duzey]}" aria-hidden="true"><span style="width:${s.risk}%"></span></div>
+      <details class="system soft ${sakin(s.duzey).sinif}" data-z="${bolge(s.ad)}">
+        <summary>
+          <span class="system-name">${k(s.ad)}</span>
+          ${seviyeNoktalari(sakin(s.duzey).seviye)}
+          <span class="badge soft-chip">${sakin(s.duzey).etiket}</span>
+        </summary>
         <p>${k(s.aciklama)}</p>
-      </div>`;
+      </details>`;
 
     const uyariHtml = (u) => `
-      <div class="alert ${u.duzey === 'Yüksek' ? 'risk-high' : 'risk-mid'}">
-        <h3>${k(u.baslik)} (${u.duzey} risk)</h3>
+      <div class="alert soft ${u.duzey === 'Yüksek' ? 'soft-high' : 'soft-mid'}">
+        <h3>${k(u.baslik)}</h3>
         <p>${k(u.metin)}</p>
       </div>`;
 
@@ -418,42 +476,60 @@
     function grafikleriCiz(skor) {
       const trendTuval = $('trend-grafik');
       const faktorTuval = $('faktor-grafik');
-      trendTuval.setAttribute('aria-label',
-        '12 aylık Sağlık İzi Skoru: ' + skor.trend.etiketler.map((e, i) => `${e} ${skor.trend.degerler[i]}`).join(', '));
+      // [Canlı analiz] Geçmiş skor yoksa sahte 12 aylık trend çizilmez
+      const trendVar = skor.trend.degerler.length > 0;
+      trendTuval.parentElement.hidden = !trendVar;
+      $('trend-mesaj').hidden = trendVar;
+      $('trend-mesaj').textContent = skor.trend.mesaj || 'Yeterli geçmiş skor kaydı yok; trend gösterilemiyor.';
+      trendTuval.setAttribute('aria-label', trendVar
+        ? '12 aylık Sağlık İzi Skoru: ' + skor.trend.etiketler.map((e, i) => `${e} ${skor.trend.degerler[i]}`).join(', ')
+        : 'Skor trendi yok: yeterli geçmiş kayıt yok');
       faktorTuval.setAttribute('aria-label',
         'Faktör dağılımı: ' + skor.faktorler.map((f) => `${f.ad} yüzde ${f.oran}`).join(', '));
 
       if (typeof Chart === 'undefined') return; // grafik kütüphanesi yüklenemezse panel çalışmaya devam eder
 
-      if (!trendGrafik) {
+      if (trendVar && !trendGrafik) {
+        // Alan dolgusu: üstte teal, altta şeffaf (grafik alanı hazır olunca hesaplanır)
+        const gradyan = (c) => {
+          if (!c.chart.chartArea) return 'rgba(10,122,131,0.12)';
+          const g = c.chart.ctx.createLinearGradient(0, c.chart.chartArea.top, 0, c.chart.chartArea.bottom);
+          g.addColorStop(0, 'rgba(18,161,168,0.38)'); g.addColorStop(1, 'rgba(18,161,168,0.02)');
+          return g;
+        };
         trendGrafik = new Chart(trendTuval, {
           type: 'line',
           data: { labels: [], datasets: [{
-            label: 'Skor', data: [], borderColor: '#0b6e75', backgroundColor: 'rgba(11,110,117,0.12)',
-            borderWidth: 3, pointRadius: 3, pointHoverRadius: 6, fill: true, tension: 0.25
+            label: 'Skor', data: [], borderColor: '#0a7a83', backgroundColor: gradyan,
+            borderWidth: 3, pointRadius: 3, pointHoverRadius: 7, pointBackgroundColor: '#fff', pointBorderColor: '#0a7a83',
+            pointBorderWidth: 2, fill: true, tension: 0.35
           }] },
           options: {
             maintainAspectRatio: false,
-            animation: hareketsiz ? false : { duration: 500 },
+            animation: hareketsiz ? false : { duration: 1400, easing: 'easeOutQuart' },
             interaction: { mode: 'index', intersect: false },
             plugins: { legend: { display: false } },
             scales: { x: { grid: { display: false } }, y: { suggestedMin: 50, suggestedMax: 90 } }
           }
         });
+      }
+      if (!faktorGrafik) {
         faktorGrafik = new Chart(faktorTuval, {
           type: 'doughnut',
-          data: { labels: [], datasets: [{ data: [], backgroundColor: FAKTOR_RENKLERI, borderWidth: 2 }] },
+          data: { labels: [], datasets: [{ data: [], backgroundColor: FAKTOR_RENKLERI, borderWidth: 3, borderColor: '#fff', hoverOffset: 8 }] },
           options: {
             maintainAspectRatio: false,
-            cutout: '62%',
-            animation: hareketsiz ? false : { duration: 500 },
+            cutout: '68%',
+            animation: hareketsiz ? false : { duration: 1300, easing: 'easeOutQuart', animateRotate: true, animateScale: true },
             plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` %${c.raw}` } } }
           }
         });
       }
-      trendGrafik.data.labels = skor.trend.etiketler;
-      trendGrafik.data.datasets[0].data = skor.trend.degerler;
-      trendGrafik.update();
+      if (trendGrafik && trendVar) {
+        trendGrafik.data.labels = skor.trend.etiketler;
+        trendGrafik.data.datasets[0].data = skor.trend.degerler;
+        trendGrafik.update();
+      }
       faktorGrafik.data.labels = skor.faktorler.map((f) => f.ad);
       faktorGrafik.data.datasets[0].data = skor.faktorler.map((f) => f.oran);
       faktorGrafik.update();
@@ -463,8 +539,19 @@
     function skorlariCiz() {
       const skor = D.skorHesapla(profilId);
       $('skor').textContent = skor.genelSkor;
-      $('skor-degisim').textContent = `${skor.degisim3Ay >= 0 ? '+' : ''}${skor.degisim3Ay} puan`;
+      // [Canlı analiz] Geçmiş skor kaydı yoksa değişim uydurulmaz
+      const gecmisYok = skor.degisim3Ay === null || skor.degisim3Ay === undefined;
+      $('skor-degisim').hidden = gecmisYok;
+      $('skor-degisim').textContent = gecmisYok ? '' : `${skor.degisim3Ay >= 0 ? '+' : ''}${skor.degisim3Ay} puan`;
+      $('skor-degisim-etiket').textContent = gecmisYok ? 'Yeterli geçmiş skor kaydı olmadığından değişim gösterilemiyor' : 'son 3 ayda';
+      $('faktor-not').textContent = skor.faktorNotu || '';
+      // Sakin özet cümlesi: yalnızca mevcut risk düzeylerine bakar, yeni eşik/klinik değer uydurmaz
+      const oncelikli = skor.sistemler.some((s) => s.duzey === 'Yüksek');
+      $('durum-mesaj').textContent = oncelikli
+        ? 'Birkaç alan takip edilmeye değer. Bunları bir sonraki muayenenizde doktorunuzla konuşabilirsiniz; aşağıda küçük adımlar var.'
+        : 'Genel tablo dengeli görünüyor. Aşağıda yapabileceğiniz birkaç küçük adım ve yaklaşan kontrolleriniz var.';
       $('ozet-sistemler').innerHTML = $('risk-sistemler').innerHTML = skor.sistemler.map(sistemHtml).join('');
+      if ($('beden-harita')) $('beden-harita').innerHTML = bedenHaritasi(skor.sistemler);
       dikkatCiz();
       $('faktor-liste').innerHTML = skor.faktorler.map((f, i) =>
         `<li><span class="swatch" style="background:${FAKTOR_RENKLERI[i]}"></span>${f.ad}<strong>%${f.oran}</strong></li>`).join('');
@@ -473,9 +560,11 @@
 
     function dikkatCiz() {
       $('dikkat-listesi').innerHTML = D.hastalikRiskleri(profilId).map((r) => `
-        <div class="alert ${RISK_SINIFI[r.duzey]}">
-          <h3>${k(r.sadeAd)}: %${r.risk} (${r.duzey.toLocaleLowerCase('tr-TR')} risk)</h3>
+        <div class="alert soft ${sakin(r.duzey).sinif}">
+          <h3>${k(r.sadeAd)} <span class="badge soft-chip">${sakin(r.duzey).etiket}</span></h3>
           <p>${k(r.dikkat)}</p>
+          ${r.kanit && r.kanit.olasilik_bilgisi_kanitlanmadi
+            ? '<p class="muted small">Bu tahmin deneme verisinde yeterince güvenilir bulunmadı; bir kesinlik göstergesi olarak okumayın.</p>' : ''}
         </div>`).join('');
     }
 
@@ -585,10 +674,10 @@
 
     function hepsiniCiz() {
       const p = D.profilGetir(profilId);
-      $('kisi-ad').textContent = p.ad;
+      $('kisi-ad').textContent = 'Merhaba, ' + p.ad;
       $('kisi-bilgi').textContent = `${p.id}, ${p.yas} yaş, ${p.cinsiyet}`;
       $('tani-tablo').innerHTML = D.hastalikTedavileri(profilId).map((h) =>
-        `<tr><td>${k(h.sadeAd)}</td><td>${h.akut || p.tanilar.find((t) => t.kod === h.kod).tip === 'Akut' ? 'Geçici' : 'Uzun süreli'}</td></tr>`).join('');
+        `<tr><td>${k(h.sadeAd)}</td><td>${h.akut || p.tanilar.find((t) => t.kod === h.kod).tip === 'Akut' ? 'Geçici' : p.tanilar.find((t) => t.kod === h.kod).tip === 'Sınıflandırılmadı' ? 'Belirtilmemiş' : 'Uzun süreli'}</td></tr>`).join('');
       $('alerji-liste').textContent = p.alerjiler.join(', ') || 'Kayıtlı alerji yok';
       skorlariCiz();
       ilaclariCiz();
@@ -643,6 +732,18 @@
       bildir(`Aile analizi ${katiliyor ? 'açıldı' : 'kapatıldı'}. ` + (degisen.length ? degisen.join(', ') + '.' : 'Skor değişmedi.'));
     }
 
+    /* ---------- Tedavi geçmişi paylaşım onayı (aile analizi onayından ayrı) ---------- */
+    const tedaviOnayKutu = $('tedavi-onay');
+    if (tedaviOnayKutu) {
+      window.SaglikIziApi.tedaviOnayiOku(profilId).then((v) => { tedaviOnayKutu.checked = v; }, () => {});
+      tedaviOnayKutu.addEventListener('change', () => {
+        const v = tedaviOnayKutu.checked;
+        window.SaglikIziApi.tedaviOnayiKaydet(profilId, v).then(
+          () => bildir(v ? 'Tedavi geçmişiniz, kimliğiniz gösterilmeden yakınlarınızın hekimine açılabilir.' : 'Tedavi geçmişi paylaşımı kapatıldı.'),
+          (hata) => { tedaviOnayKutu.checked = !v; bildir('Tercih kaydedilemedi: ' + hata.message); });
+      });
+    }
+
     /* ---------- Olaylar ---------- */
     $('cikis-btn').addEventListener('click', Oturum.kapat);
     // Hekim başka sekmede tedavi veya test eklerse burası da güncellenir
@@ -657,14 +758,26 @@
         const id = el.dataset.ilac;
         const onceki = new Set(D.ilacUyarilari(profilId).map((u) => u.id));
         D.ekIlacAyarla(profilId, id, el.checked);
-        const yeni = D.ilacUyarilari(profilId).filter((u) => !onceki.has(u.id));
         const ad = D.ilacKatalogu().find((i) => i.id === id).ad;
-        ilaclariCiz();
-        tedaviCiz();
-        document.querySelector(`[data-ilac="${id}"]`).focus();
-        bildir(!el.checked ? `${ad} listeden çıkarıldı.`
-          : yeni.length ? `${ad} eklendi. Yeni uyarı: ${yeni.map((u) => u.baslik).join('; ')}.`
-          : `${ad} eklendi. Demo kural setinde yeni uyarı yok.`);
+        const bitir = () => {
+          const yeni = D.ilacUyarilari(profilId).filter((u) => !onceki.has(u.id));
+          ilaclariCiz();
+          tedaviCiz();
+          document.querySelector(`[data-ilac="${id}"]`).focus();
+          bildir(!el.checked ? `${ad} listeden çıkarıldı.`
+            : yeni.length ? `${ad} eklendi. Yeni uyarı: ${yeni.map((u) => u.baslik).join('; ')}.`
+            : `${ad} eklendi. Demo kural setinde yeni uyarı yok.`);
+        };
+        if (window.SaglikIziApi.canli) {
+          // [Canlı analiz] ilaç uyarıları backend kural setinden yeniden alınır
+          window.SaglikIziApi.analizYenile(profilId).then(bitir, (hata) => {
+            D.ekIlacAyarla(profilId, id, !el.checked);
+            el.checked = !el.checked;
+            bildir('Uyarılar sunucudan alınamadı, değişiklik geri alındı: ' + hata.message);
+          });
+        } else {
+          bitir();
+        }
       }
     });
 
@@ -749,6 +862,8 @@
      * Onayı olmayan akrabaya ait hiçbir bilgi cümlelere girmez.
      */
     function klinikOzet(p) {
+      // [Canlı analiz] Canlı modda özet backend'de (ml/tahmin.py) üretilir; hekim ve birey aynı analiz sonucunu kullanır
+      if (window.SaglikIziApi.canli) return D.hekimOzeti(p.id) || 'Canlı analiz özeti alınamadı.';
       const aile = D.aileDereceOzeti(p.id);
       const var_ = (grup, derece) => aile.some((a) => a.grup === grup && a.derece === derece);
       const c = [];
@@ -775,6 +890,108 @@
         if (ilgili.length) c.push(`Simüle eklenen ilaçlarla ilgili uyarılar: ${ilgili.map((u) => u.klinikBaslik).join('; ')}.`);
       }
       return c.join(' ');
+    }
+
+    /** Hekim kokpiti: sayısal özet kutuları ve risk radarı (yalnızca mevcut verinin sayımı/gösterimi) */
+    let radarGrafik = null;
+    const hareketsiz = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function kokpitCiz(p, uyarilar) {
+      const onayli = p.aile.filter((a) => a.onayli).length;
+      const kutu = (sayi, ad, sinif) => `<div class="kpi ${sinif || ''}"><strong data-say="${sayi}">${sayi}</strong><span>${ad}</span></div>`;
+      $('h-kpi').innerHTML = [
+        kutu(p.tanilar.length, 'Aktif tanı'),
+        kutu(D.aktifIlaclar(profilId).length, 'Aktif ilaç'),
+        kutu(uyarilar.length, 'İlaç güvenliği uyarısı', uyarilar.length ? 'warn' : ''),
+        kutu(p.alerjiler.length, 'Kayıtlı alerji', p.alerjiler.length ? 'warn' : ''),
+        kutu(onayli, 'Onaylı akraba')
+      ].join('');
+
+      const riskler = D.hastalikRiskleri(profilId);
+      const tuval = $('h-radar');
+      tuval.parentElement.hidden = riskler.length < 3 || typeof Chart === 'undefined';
+      if (tuval.parentElement.hidden) return;
+      tuval.setAttribute('aria-label', 'Risk radarı: ' + riskler.map((r) => `${r.ad} yüzde ${r.risk}`).join(', '));
+      if (!radarGrafik) {
+        radarGrafik = new Chart(tuval, {
+          type: 'radar',
+          data: { labels: [], datasets: [{ data: [], borderColor: '#0a7a83', backgroundColor: 'rgba(18,161,168,0.22)', borderWidth: 2.5,
+                                           pointBackgroundColor: '#fff', pointBorderColor: '#0a7a83', pointRadius: 4 }] },
+          options: { maintainAspectRatio: false, animation: hareketsiz ? false : { duration: 1300, easing: 'easeOutQuart' },
+                     plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` %${c.raw}` } } },
+                     scales: { r: { min: 0, suggestedMax: 60, ticks: { display: false }, pointLabels: { font: { size: 11 } } } } }
+        });
+      }
+      radarGrafik.data.labels = riskler.map((r) => r.ad);
+      radarGrafik.data.datasets[0].data = riskler.map((r) => r.risk);
+      radarGrafik.update();
+    }
+
+    /* ---- Hekim kartı: model çıktısı notu ve yönlü SHAP bölümü (yalnızca canlı API verisi varsa; mock modda gösterilmez) ---- */
+    const GRUP_ADI = { G: 'Ailesel', P: 'Kişisel/yaşam tarzı', C: 'Çapraz etki', M: 'Mevsimsel' };
+    const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+    const isaretli = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
+
+    function modelNotu(r) {
+      if (!r.kanit) return '';
+      return r.kanit.olasilik_bilgisi_kanitlanmadi
+        ? `<p class="small shap-uyari"><strong>Olasılık bilgisi kanıtlanmadı.</strong> ${k(r.kanit.not)}
+             <span class="muted">(Brier ${Number(r.kanit.brier).toFixed(5)} · referans ${Number(r.kanit.brier_referans).toFixed(5)} · ${r.kanit.iyi_kat_sayisi}/${r.kanit.kat_sayisi} katta referanstan iyi)</span></p>`
+        : `<p class="muted small">${k(r.kanit.not)}</p>`;
+    }
+
+    function faktorDeger(f) {
+      if (f.deger === null || f.deger === undefined) return 'bilinmiyor';
+      if (f.ozellik === 'erkek' || f.ozellik === 'sigara' || f.ozellik.startsWith('kendi_')) return f.deger >= 0.5 ? 'evet' : 'hayır';
+      return String(f.deger);
+    }
+
+    function faktorListesi(liste, sinif, enBuyuk) {
+      if (!liste.length) return '<li class="muted small">Bu yönde faktör yok.</li>';
+      return liste.map((f) => `<li>
+          <div class="shap-satir"><span>${k(f.ad)} <span class="muted">(${k(GRUP_ADI[f.grup] || f.grup)}; değer: ${k(faktorDeger(f))})</span></span>
+            <strong>${isaretli(f.katki_logit)}</strong></div>
+          <div class="shap-cubuk ${sinif}" aria-hidden="true"><span style="width:${Math.max(4, Math.round(100 * f.buyukluk / enBuyuk))}%"></span></div>
+        </li>`).join('');
+    }
+
+    /* P (Kişisel geçmiş ve yaşam tarzı skoru) bileşenleri: ml/alt_skorlar.py `p_skoru` + ml/yapilandirma.py `P_AGIRLIK`
+       (prototip varsayımı). Bu hastaya ait bileşen değerleri API yanıtında YOKTUR; yalnızca hesap kuralı açıklanır. */
+    const P_ACIKLAMASI = 'P skoru, sunucuda şu bileşenlerin ağırlıklı ortalamasıdır: yaş (ağırlık 0,40; yaş/90), sigara kullanımı (0,20), ' +
+      'obezite (BKİ ≥ 30 ise 1; 0,20) ve tanı yükü (hedef hastalık dışındaki kayıtlı, aktif ve doğrulanmış tanılı hastalık sayısı/4, en çok 4; 0,20). ' +
+      'Bilinmeyen sigara veya BKİ bileşeni atlanır, sıfır sayılmaz. Yaş ve sigara aynı zamanda modele ayrı girdi olarak da verilir; ' +
+      'katkı bu girdiler arasında bölüşülür. Ağırlıklar doğrulanmamış prototip varsayımıdır. Bu hastaya ait bileşen değerleri şu an arayüze iletilmiyor.';
+
+    function shapBolumu(r) {
+      const s = r.shap;
+      if (!s) return '';
+      const gosterilen = [...s.artiranlar, ...s.azaltanlar, ...s.ilk_faktorler];
+      const enBuyuk = Math.max(0.0001, ...[...s.artiranlar, ...s.azaltanlar].map((f) => f.buyukluk));
+      const ilk3 = s.ilk_faktorler.map((f) => `${k(f.ad)} (${f.yon === 'artirir' ? 'artırıyor' : f.yon === 'azaltir' ? 'azaltıyor' : 'etkisiz'})`).join(', ');
+      const pNotu = gosterilen.some((f) => f.ozellik === 'p_skoru')
+        ? `<details class="shap-teknik"><summary>P skoru neyden oluşur?</summary><p class="small muted">${k(P_ACIKLAMASI)}</p></details>` : '';
+      return `<details class="shap-detay">
+          <summary>Risk nasıl oluştu? (SHAP)</summary>
+          <p class="small shap-uyari"><strong>Bu katkılar klinik bir kural değildir.</strong> Sentetik veride modelin öğrendiği örüntüleri yansıtır;
+            örneğin hiperlipidemi tanısının bir riski “azaltması” ya da sigara kullanmamanın riski “artırması” gibi beklenmedik yönler görülebilir.
+            Bunları gerçek klinik nedensellik ya da genel tıbbi bilgi olarak yorumlamayın.</p>
+          <p class="small muted"><strong>Nasıl okunur?</strong> “+” riski artırır, “−” azaltır. Sayı, o faktörün bu hasta için ne kadar etkili olduğunu gösterir;
+            yüzde puan değildir ve yalnızca faktörleri birbiriyle karşılaştırmak içindir.</p>
+          <details class="shap-teknik"><summary>Teknik ayrıntı: log-odds nedir?</summary>
+            <p class="small muted">Katkılar modelin ham çıktısının ölçeğindedir (log-odds = ln(p / (1 − p))). Taban değer ile tüm katkıların toplamı, bu hasta için
+              ham model çıktısını verir; yüzde, bu toplamın sigmoid ile dönüştürülmesiyle bulunur. Sigmoid doğrusal olmadığından bir katkı
+              doğrudan “yüzde puan”a çevrilemez.</p></details>
+          <p class="small"><strong>En etkili üç faktör:</strong> ${ilk3}.</p>
+          <div class="shap-iki">
+            <div><h4>Riski artıranlar</h4><ul class="shap-liste">${faktorListesi(s.artiranlar, 'art', enBuyuk)}</ul></div>
+            <div><h4>Riski azaltanlar</h4><ul class="shap-liste">${faktorListesi(s.azaltanlar, 'azal', enBuyuk)}</ul></div>
+          </div>
+          <p class="small muted">Taban değer (eğitim kohortu ortalaması) %${(100 * sigmoid(s.taban_logit)).toFixed(1)};
+            tüm artıran katkılar ${isaretli(s.artiran_toplam_logit)}, tüm azaltan katkılar ${isaretli(s.azaltan_toplam_logit)} (log-odds);
+            toplam ${isaretli(s.toplam_logit)} → model çıktısı %${(100 * sigmoid(s.toplam_logit)).toFixed(1)}.
+            Çubuklar yalnızca gösterilen faktörleri kendi aralarında karşılaştırır.</p>
+          ${pNotu}
+          <p class="small muted">${k(s.sinir_notu)}</p>
+        </details>`;
     }
 
     function ozetiCiz() {
@@ -818,7 +1035,11 @@
             <span class="badge ${RISK_SINIFI[r.duzey]}">%${r.risk}</span>
           </div>
           <div class="meter ${RISK_SINIFI[r.duzey]}" aria-hidden="true"><span style="width:${r.risk}%"></span></div>
+          ${modelNotu(r)}
+          ${shapBolumu(r)}
         </div>`).join('');
+
+      kokpitCiz(p, uyarilar);
 
       $('h-uyarilar').innerHTML = uyarilar.length ? uyarilar.map((u) => `
         <div class="alert ${u.duzey === 'Yüksek' ? 'risk-high' : 'risk-mid'}">
@@ -831,10 +1052,17 @@
       $('test-sec').innerHTML = testler.map((t) => `<option value="${t.kod}">${k(t.ad)}</option>`).join('');
       if (testler.some((t) => t.kod === onceki)) $('test-sec').value = onceki;
       $('tahlil-tablo').innerHTML = testler.length ? tahlilTablosu(testler, true) : '<tbody><tr><td>Kayıtlı laboratuvar sonucu yok.</td></tr></tbody>';
-      $('test-formu').hidden = !testler.length;
+      $('test-formu').hidden = !testler.length || window.SaglikIziApi.canli;   // canlıda test sonucu simüle edilmez
 
       $('h-ozet').textContent = klinikOzet(p);
+      if (window.SaglikIziApi.canli) {
+        $('h-ozet-not').textContent = 'Metin şablonlardan üretilir (dil modeli yoktur). Riskler ve faktör payları sentetik veriyle eğitilmiş ' +
+          'XGBoost + SHAP çıktısıdır; klinik doğrulama değildir, tanı veya tedavi önerisi içermez.';
+      }
       $('h-hastalik').innerHTML = hastalikKartlari(D.hastalikTedavileri(profilId), true);
+      if (window.SaglikIziGecmisUi) window.SaglikIziGecmisUi.hekimCiz(profilId).then(() => {
+        // Tanı kartındaki sınıf: ICD harfinden değil, kayıtlı katalog sınıflamasından
+      }, (x) => console.warn('Sağlık geçmişi yüklenemedi', x));
     }
 
     function randevulariCiz() {
@@ -891,6 +1119,10 @@
       sorguCiz(Oturum.bilgi().sorguMesaji);
       Oturum.guncelle({ sorguMesaji: null });
     }
+    if (window.SaglikIziApi.canli) {   // canlı modda onay akışı yok: erişim aktif sentetik tedavi ilişkisine bağlı; mock modda varsayılan metin kalır
+      $('sorgu-dugme').textContent = 'Hastayı aç';
+      $('sorgu-ipucu').hidden = false;
+    }
     $('sorgu-formu').addEventListener('submit', async (e) => {
       e.preventDefault();
       const tcNo = $('hasta-tc').value.trim();
@@ -908,7 +1140,7 @@
       }
       if (!id) { sorguCiz('Kayıt bulunamadı. Yalnızca demo numaralarını kullanın.'); return; }
       if (window.SaglikIziApi.canli) {
-        // [Backend bağlantısı] e-Nabız modeli: onay beklenmez, hasta doğrudan açılır (açış hastanın listesine yazılır)
+        // [Backend bağlantısı] onay beklenmez; hasta (ilişki varsa) doğrudan açılır (açış hastanın listesine yazılır)
         Oturum.guncelle({ hastaId: id, talepNo: null });
         if (profilId) { location.hash = 'ozet'; location.reload(); return; }
         sorguCiz('');
@@ -953,8 +1185,13 @@
       if (e.target.name !== 'enf-tedavi') return;
       const secim = e.target.value;
       D.enfeksiyonTedavisiAyarla(profilId, secim);
-      hepsiniCiz();
-      document.querySelector(`[name="enf-tedavi"][value="${secim}"]`).focus({ preventScroll: true });
+      const bitir = () => {
+        hepsiniCiz();
+        document.querySelector(`[name="enf-tedavi"][value="${secim}"]`).focus({ preventScroll: true });
+      };
+      // [Canlı analiz] ilaç uyarıları ve özet backend'den yeniden alınır
+      if (window.SaglikIziApi.canli) window.SaglikIziApi.analizYenile(profilId).then(bitir, (hata) => sorguCiz('Analiz alınamadı: ' + hata.message));
+      else bitir();
     });
     window.addEventListener('hashchange', () => gorunumAc(location.hash.slice(1)));
     // Birey paneli başka sekmede değişirse burası da anında güncellenir

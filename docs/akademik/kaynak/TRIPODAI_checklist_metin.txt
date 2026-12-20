@@ -1,0 +1,187 @@
+                                                                                                                                                     Version: 11-January-2024
+
+
+
+
+                             Development
+Section/Topic        Item                     Checklist item                                                                                                  Reported
+                             / evaluation1
+                                                                                                                                                              on page
+TITLE
+Title                                         Identify the study as developing or evaluating the performance of a multivariable prediction model, the
+                       1          D;E
+                                              target population, and the outcome to be predicted
+ABSTRACT
+Abstract               2          D;E         See TRIPOD+AI for Abstracts checklist
+INTRODUCTION
+Background                                    Explain the healthcare context (including whether diagnostic or prognostic) and rationale for developing
+                      3a          D;E
+                                              or evaluating the prediction model, including references to existing models
+                                              Describe the target population and the intended purpose of the prediction model in the context of the
+                      3b          D;E
+                                              care pathway, including its intended users (e.g., healthcare professionals, patients, public)
+                      3c          D;E         Describe any known health inequalities between sociodemographic groups
+Objectives                                    Specify the study objectives, including whether the study describes the development or validation of a
+                       4          D;E
+                                              prediction model (or both)
+METHODS
+Data                                          Describe the sources of data separately for the development and evaluation datasets (e.g., randomised
+                      5a          D;E         trial, cohort, routine care or registry data), the rationale for using these data, and representativeness of
+                                              the data
+                                              Specify the dates of the collected participant data, including start and end of participant accrual; and, if
+                      5b          D;E
+                                              applicable, end of follow-up
+Participants                                  Specify key elements of the study setting (e.g., primary care, secondary care, general population)
+                      6a          D;E
+                                              including the number and location of centres
+                      6b          D;E         Describe the eligibility criteria for study participants
+                                              Give details of any treatments received, and how they were handled during model development or
+                      6c          D;E
+                                              evaluation, if relevant
+Data preparation                              Describe any data pre-processing and quality checking, including whether this was similar across
+                       7          D;E
+                                              relevant sociodemographic groups
+Outcome                                       Clearly define the outcome that is being predicted and the time horizon, including how and when
+                      8a          D;E         assessed, the rationale for choosing this outcome, and whether the method of outcome assessment is
+                                              consistent across sociodemographic groups
+                                              If outcome assessment requires subjective interpretation, describe the qualifications and demographic
+                      8b          D;E
+                                              characteristics of the outcome assessors
+                      8c          D;E         Report any actions to blind assessment of the outcome to be predicted
+Predictors                                    Describe the choice of initial predictors (e.g., literature, previous models, all available predictors) and
+                      9a           D
+                                              any pre-selection of predictors before model building
+                                              Clearly define all predictors, including how and when they were measured (and any actions to blind
+                      9b          D;E
+                                              assessment of predictors for the outcome and other predictors)
+                                              If predictor measurement requires subjective interpretation, describe the qualifications and demographic
+                      9c          D;E
+                                              characteristics of the predictor assessors
+Sample size                                   Explain how the study size was arrived at (separately for development and evaluation), and justify that
+                      10          D;E         the study size was sufficient to answer the research question. Include details of any sample size
+                                              calculation
+Missing data          11          D;E         Describe how missing data were handled. Provide reasons for omitting any data
+Analytical methods                            Describe how the data were used (e.g., for development and evaluation of model performance) in the
+                      12a          D
+                                              analysis, including whether the data were partitioned, considering any sample size requirements
+                                              Depending on the type of model, describe how predictors were handled in the analyses (functional form,
+                      12b          D
+                                              rescaling, transformation, or any standardisation).
+                                              Specify the type of model, rationale2, all model-building steps, including any hyperparameter tuning,
+                      12c          D
+                                              and method for internal validation
+                                              Describe if and how any heterogeneity in estimates of model parameter values and model performance
+                      12d         D;E         was handled and quantified across clusters (e.g., hospitals, countries). See TRIPOD-Cluster for
+                                              additional considerations3
+                                              Specify all measures and plots used (and their rationale) to evaluate model performance (e.g.,
+                      12e         D;E
+                                              discrimination, calibration, clinical utility) and, if relevant, to compare multiple models
+                                              Describe any model updating (e.g., recalibration) arising from the model evaluation, either overall or for
+                      12f          E
+                                              particular sociodemographic groups or settings
+                                              For model evaluation, describe how the model predictions were calculated (e.g., formula, code, object,
+                      12g          E
+                                              application programming interface)
+Class imbalance                               If class imbalance methods were used, state why and how this was done, and any subsequent methods to
+                      13          D;E
+                                              recalibrate the model or the model predictions
+Fairness              14          D;E         Describe any approaches that were used to address model fairness and their rationale
+Model output                                  Specify the output of the prediction model (e.g., probabilities, classification). Provide details and
+                      15           D
+                                              rationale for any classification and how the thresholds were identified
+
+
+
+1
+  D=items relevant only to the development of a prediction model; E=items relating solely to the evaluation of a prediction model; D;E=items applicable
+to both the development and evaluation of a prediction model
+2
+  Separately for all model building approaches.
+3
+  TRIPOD-Cluster is a checklist of reporting recommendations for studies developing or validating models that explicitly account for clustering or explore
+heterogeneity in model performance (eg, at different hospitals or centres). Debray et al, BMJ 2023; 380: e071018 [DOI: 10.1136/bmj-2022-071018]
+
+
+
+                                                                                                                                                                Page 1 of 2
+                                                                                                                                                          Version: 11-January-2024
+
+
+ Training versus                                    Identify any differences between the development and evaluation data in healthcare setting, eligibility
+                           16          D;E
+ evaluation                                         criteria, outcome, and predictors
+ Ethical approval                                   Name the institutional research board or ethics committee that approved the study and describe the
+                           17          D;E
+                                                    participant-informed consent or the ethics committee waiver of informed consent
+ OPEN SCIENCE
+ Funding                  18a          D;E          Give the source of funding and the role of the funders for the present study
+ Conflicts of
+                          18b          D;E          Declare any conflicts of interest and financial disclosures for all authors
+ interest
+ Protocol                 18c          D;E          Indicate where the study protocol can be accessed or state that a protocol was not prepared
+ Registration                                       Provide registration information for the study, including register name and registration number, or state
+                          18d          D;E
+                                                    that the study was not registered
+ Data sharing     18e    D;E                        Provide details of the availability of the study data
+ Code sharing     18f    D;E                        Provide details of the availability of the analytical code4
+ PATIENT & PUBLIC INVOLVEMENT
+ Patient & Public                                   Provide details of any patient and public involvement during the design, conduct, reporting,
+                   19    D;E
+ Involvement                                        interpretation, or dissemination of the study or state no involvement.
+ RESULTS
+ Participants                                       Describe the flow of participants through the study, including the number of participants with and
+                   20a   D;E
+                                                    without the outcome and, if applicable, a summary of the follow-up time. A diagram may be helpful.
+                                                    Report the characteristics overall and, where applicable, for each data source or setting, including the
+                                                    key dates, key predictors (including demographics), treatments received, sample size, number of
+                          20b          D;E
+                                                    outcome events, follow-up time, and amount of missing data. A table may be helpful. Report any
+                                                    differences across key demographic groups.
+                                                    For model evaluation, show a comparison with the development data of the distribution of important
+                          20c           E
+                                                    predictors (demographics, predictors, and outcome).
+ Model development                                  Specify the number of participants and outcome events in each analysis (e.g., for model development,
+                           21          D;E
+                                                    hyperparameter tuning, model evaluation)
+ Model                                              Provide details of the full prediction model (e.g., formula, code, object, application programming
+ specification             22           D           interface) to allow predictions in new individuals and to enable third-party evaluation and
+                                                    implementation, including any restrictions to access or re-use (e.g., freely available, proprietary)5
+ Model                                              Report model performance estimates with confidence intervals, including for any key subgroups (e.g.,
+ performance              23a          D;E          sociodemographic). Consider plots to aid presentation.
+                                                    If examined, report results of any heterogeneity in model performance across clusters. See TRIPOD
+                          23b          D;E
+                                                    Cluster for additional details3.
+ Model updating            24           E           Report the results from any model updating, including the updated model and subsequent performance
+ DISCUSSION
+ Interpretation                                     Give an overall interpretation of the main results, including issues of fairness in the context of the
+                           25          D;E
+                                                    objectives and previous studies
+ Limitations                                        Discuss any limitations of the study (such as a non-representative sample, sample size, overfitting,
+                           26          D;E
+                                                    missing data) and their effects on any biases, statistical uncertainty, and generalizability
+ Usability of the                                   Describe how poor quality or unavailable input data (e.g., predictor values) should be assessed and
+                          27a           D
+ model in the                                       handled when implementing the prediction model
+ context of current                                 Specify whether users will be required to interact in the handling of the input data or use of the model,
+                          27b           D
+ care                                               and what level of expertise is required of users
+                                                    Discuss any next steps for future research, with a specific view to applicability and generalizability of
+                          27c          D;E
+                                                    the model
+
+
+
+From: Collins GS, Moons KGM, Dhiman P, et al. BMJ 2024;385:e078378. doi:10.1136/bmj-2023-078378
+
+
+
+
+ 4
+     This relates to the analysis code, for example, any data cleaning, feature engineering, model building, evaluation.
+ 5
+     This relates to the code to implement the model to get estimates of risk for a new individual.
+
+
+
+                                                                                                                                                                     Page 2 of 2
+

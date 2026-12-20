@@ -1,24 +1,28 @@
-# Python
+# --- Gizli / yerel yapılandırma ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
 __pycache__/
 *.pyc
 .venv/
 venv/
+*.egg-info/
+.pytest_cache/
 
-# Gizli ayarlar (veritabanı şifresi vb.)
-.env
+# --- Eğitim ara çıktıları: veri fabrikadan her zaman yeniden üretilir ---
+ml/veri/
 
-# Üretilen veriler — seed ile her zaman yeniden üretilebilir
-ml/data/generated/
-*.csv
+# --- Araçlar / yerel dosyalar ---
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
 
-# Eğitilmiş model dosyaları
-*.pkl
-*.joblib
-
-# Kaggle'dan indirilen ham veri setleri
-ml/data/kaggle/
-
-# Editör / sistem dosyaları
-.vscode/
-.idea/
-Thumbs.dbml/veri/
+# --- MODEL DOSYALARI TAKİP EDİLİR ---
+# ml/modeller/*.joblib ve ozet.json bilerek ignore EDİLMEZ (her biri ~50 KB; toplam < 0,5 MB). Klonlanan proje model eksikliğiyle
+# bozulmasın diye depoda tutulur. Model büyürse (≈50 MB üstü) Git LFS ya da harici depolama kullanın (bkz. docs/model-dagitimi.md).
+# Yalnızca geçici/yedek dosyalar dışarıda bırakılır:
+ml/modeller/*.tmp
+ml/modeller/*.bak

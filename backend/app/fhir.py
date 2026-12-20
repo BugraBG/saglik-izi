@@ -3,6 +3,9 @@
 Alan adları frontend/API-SOZLESMESI.md ile uyumludur. Kodlama sistemleri: ICD-10 (tanı),
 LOINC (tahlil), UCUM (birim), HL7 terminology (durum kodları).
 """
+import uuid
+
+from .gecmis_modeller import AlerjiKaydi, IlacDonemi, TaniKaydi
 from .modeller import Alerji, Ilac, Kisi, Tahlil, Tani
 from .testler import TESTLER, UCUM
 
@@ -11,13 +14,35 @@ SENTETIK_ETIKET = {"meta": {"tag": [{"system": "https://saglikizi.demo/etiket", 
                                      "display": "Uydurma (sentetik) kayıt"}]}}
 
 
-def bundle(kaynaklar: list[dict]) -> dict:
-    return {
-        "resourceType": "Bundle",
-        "type": "searchset",
-        "total": len(kaynaklar),
-        "entry": [{"resource": k} for k in kaynaklar],
-    }
+FHIR_SURUMU = "4.0.1"
+_AD_ALANI = uuid.uuid5(uuid.NAMESPACE_URL, "https://saglikizi.demo/fhir")
+
+
+def tam_url(kaynak: dict, taban_url: str | None = None) -> str:
+    """Bundle.entry.fullUrl. YALNIZCA Patient için gerçekten çözümlenebilir bir adres vardır (GET .../Patient/{id});
+    diğer kaynaklar için id ile okuma uç noktası YOKTUR, bu yüzden çözümlenebilirmiş gibi bir adres UYDURULMAZ:
+    kararlı (uuid5) `urn:uuid:` kullanılır. Aynı kaynak her yanıtta aynı fullUrl'i alır."""
+    tur, kid = kaynak["resourceType"], kaynak["id"]
+    if tur == "Patient" and taban_url:
+        return f"{taban_url.rstrip('/')}/Patient/{kid}"
+    return f"urn:uuid:{uuid.uuid5(_AD_ALANI, f'{tur}/{kid}')}"
+
+
+def bundle(kaynaklar: list[dict], taban_url: str | None = None, self_url: str | None = None) -> dict:
+    """searchset Bundle. Her girişe fullUrl ve search.mode='match' eklenir; `meta` taşımayan kaynaklara 'sentetik' etiketi
+    konur (tüm veriler sentetiktir). Boş sonuçta `entry` hiç yazılmaz (FHIR JSON'da boş dizi geçersizdir).
+    meta.profile EKLENMEZ: kaynaklar resmî bir doğrulayıcıyla bir profile karşı doğrulanmadı (TR Core uyumu iddia edilmez)."""
+    girisler = []
+    for k in kaynaklar:
+        if "meta" not in k:
+            k = {**k, **SENTETIK_ETIKET}
+        girisler.append({"fullUrl": tam_url(k, taban_url), "resource": k, "search": {"mode": "match"}})
+    paket = {"resourceType": "Bundle", "type": "searchset", "total": len(girisler)}
+    if self_url:
+        paket["link"] = [{"relation": "self", "url": self_url}]
+    if girisler:
+        paket["entry"] = girisler
+    return paket
 
 
 def hasta(k: Kisi) -> dict:
@@ -33,42 +58,159 @@ def hasta(k: Kisi) -> dict:
     }
 
 
-def tani(t: Tani) -> dict:
-    return {
+VER_STATUS_SISTEM = "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+# condition-ver-status değer kümesi (FHIR R4): bunun dışında kod ÜRETİLMEZ
+VER_STATUS_KODLARI = ("unconfirmed", "provisional", "differential", "confirmed", "refuted", "entered-in-error")
+KAYIT_TURU_URL = "https://saglikizi.demo/tani-kayit-turu"
+KAYIT_KURUMU_URL = "https://saglikizi.demo/kayit-kurumu"
+DONEM_SAYISI_URL = "https://saglikizi.demo/ilac-donem-sayisi"
+DONEM_URL = "https://saglikizi.demo/ilac-kullanim-donemi"
+ALERJI_KANIT_URL = "https://saglikizi.demo/alerji-dogrulama-kaniti"
+
+
+def dogrulama_kodu(t: Tani, kayit: TaniKaydi | None = None) -> str:
+    """Condition.verificationStatus kodu. Temel: Tani.dogrulama (değişmedi). Muhafazakâr düzeltme: tanı kaydı 'on_tani'
+    (ön tanı) diyorsa, Tani.dogrulama 'confirmed' olsa bile 'provisional' döner — ön tanı kesin tanı gibi GÖSTERİLMEZ.
+    Hiçbir koşulda 'confirmed'e yükseltme yapılmaz; 'differential' (ayırıcı tanı) yalnızca kaynakta ayırıcı tanı olarak
+    işaretlenmiş kayıtlar için kullanılabilir (şu anda veri modelinde böyle bir alan YOKTUR → üretilmez)."""
+    kod = t.dogrulama if t.dogrulama in VER_STATUS_KODLARI else "unconfirmed"
+    if kayit is not None and kayit.kesinlik == "on_tani" and kod == "confirmed":
+        return "provisional"
+    return kod
+
+
+def tani(t: Tani, kayit: TaniKaydi | None = None) -> dict:
+    """Condition. `kayit` (tani_kaydi satırı) verilirse ek alanlar eklenir; yoksa çıktı eskisiyle BİREBİR aynıdır.
+
+    Eklenenler (yalnızca veri VARSA): recordedDate ← ilk_kayit_tarihi; recorder ← kaydeden (yalnızca `display`; gerçek bir
+    Practitioner kimliği UYDURULMAZ, sentetik birim adıdır); extension: kayıt türü ve kurumu.
+    EKLENMEYENLER (veri yok): onsetDateTime — ilk kayıt tarihi hastalığın BAŞLANGIÇ tarihi değildir, onun yerine kullanılmaz;
+    category — kaynakta karşılığı yok. Doğrulama durumu için dogrulama_kodu()."""
+    kaynak = {
         "resourceType": "Condition",
         "id": f"tani-{t.id}",
         "clinicalStatus": {"coding": [{
             "system": "http://terminology.hl7.org/CodeSystem/condition-clinical", "code": t.klinik_durum}]},
-        "verificationStatus": {"coding": [{
-            "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status", "code": t.dogrulama}]},
+        "verificationStatus": {"coding": [{"system": VER_STATUS_SISTEM, "code": dogrulama_kodu(t, kayit)}]},
         "code": {"coding": [{"system": ICD10, "code": t.icd_kodu, "display": t.ad}], "text": t.ad},
         "subject": {"reference": f"Patient/{t.kisi_id}"},
     }
+    if kayit is not None:
+        if kayit.ilk_kayit_tarihi:
+            kaynak["recordedDate"] = kayit.ilk_kayit_tarihi.isoformat()
+        if kayit.kaydeden:
+            kaynak["recorder"] = {"display": kayit.kaydeden}       # Reference(display) geçerlidir; kimlik uydurulmaz
+        uzantilar = []
+        if kayit.kayit_turu:
+            uzantilar.append({"url": KAYIT_TURU_URL, "valueString": kayit.kayit_turu})
+        if kayit.kayit_kurumu:
+            uzantilar.append({"url": KAYIT_KURUMU_URL, "valueString": kayit.kayit_kurumu})
+        if uzantilar:
+            kaynak["extension"] = uzantilar
+    return kaynak
 
 
-def ilac(i: Ilac) -> dict:
+MED_DURUMLARI = ("active", "completed", "entered-in-error", "intended", "stopped", "on-hold", "unknown", "not-taken")
+
+
+def gecerli_donemler(donemler) -> list:
+    """Tarihi çelişkili dönemler (bitiş < başlangıç) atılır: böyle bir dönem için tarih uydurulmaz ve durum türetilmez."""
+    return [d for d in (donemler or []) if d.bitis is None or d.bitis >= d.baslangic]
+
+
+def ilac_durumu(durum: str | None, donemler=None) -> str:
+    """MedicationStatement.status. Dönem kaydı varsa durum DÖNEMDEN türetilir: en az bir dönem sürüyorsa (bitis boş)
+    'active'; tüm dönemler kapanmışsa 'completed'. Dönem kaydı yoksa kayıtlı `ilac.durum` korunur (geçersizse 'unknown')."""
+    gecerli = gecerli_donemler(donemler)
+    if gecerli:
+        return "active" if any(d.bitis is None for d in gecerli) else "completed"
+    return durum if durum in MED_DURUMLARI else "unknown"
+
+
+def _donem_alanlari(kaynak: dict, donemler) -> None:
+    """effectivePeriod, dönem sayısı/ayrıntısı, endikasyon ve (kapanmışsa) bitiş nedeni — yalnızca veri VARSA eklenir."""
+    gecerli = sorted(gecerli_donemler(donemler), key=lambda d: (d.baslangic, d.id or 0))
+    if not gecerli:
+        return
+    donem = {"start": gecerli[0].baslangic.isoformat()}
+    if all(d.bitis is not None for d in gecerli):
+        donem["end"] = max(d.bitis for d in gecerli).isoformat()       # sürüyorsa end YOK = devam ediyor
+    kaynak["effectivePeriod"] = donem
+    if len(gecerli) > 1:
+        uzantilar = [{"url": DONEM_SAYISI_URL, "valueInteger": len(gecerli)}]
+        for d in gecerli:                                               # her dönem ayrı: aralar/doz değişiklikleri görünür
+            p = {"start": d.baslangic.isoformat()}
+            if d.bitis is not None:
+                p["end"] = d.bitis.isoformat()
+            uzantilar.append({"url": DONEM_URL, "valuePeriod": p})
+        kaynak["extension"] = uzantilar
+    son = gecerli[-1]
+    if son.endikasyon_icd:
+        kaynak["reasonCode"] = [{"coding": [{"system": ICD10, "code": son.endikasyon_icd}]}]
+    if son.bitis is not None and son.bitis_nedeni and all(d.bitis is not None for d in gecerli):
+        kaynak["note"] = [{"text": f"Kullanım bitiş nedeni: {son.bitis_nedeni}"}]
+
+
+def ilac(i: Ilac, donemler: list[IlacDonemi] | None = None) -> dict:
+    """MedicationStatement (şu an kayıtlı ilaç satırı). `donemler`: aynı kişi ve aynı ilaç adının ilac_donemi satırları.
+
+    status: dönem varsa dönemden (ilac_durumu), yoksa kayıtlı durumdan. effectivePeriod: start = en erken başlangıç;
+    end = en geç bitiş, YALNIZCA tüm dönemler kapanmışsa (herhangi biri sürüyorsa end YOKTUR = devam ediyor).
+    Birden fazla dönem (doz/ilaç değişikliği) varsa her dönem ayrıca uzantıda verilir. Eşleşen dönem yoksa
+    effectivePeriod EKLENMEZ (tarih uydurulmaz)."""
     kaynak = {
         "resourceType": "MedicationStatement",
         "id": f"ilac-{i.id}",
-        "status": i.durum,
+        "status": ilac_durumu(i.durum, donemler),
         "medicationCodeableConcept": {"text": i.ad},
         "subject": {"reference": f"Patient/{i.kisi_id}"},
     }
     if i.doz:
         kaynak["dosage"] = [{"text": i.doz}]
+    _donem_alanlari(kaynak, donemler)
     return kaynak
 
 
-def alerji(a: Alerji) -> dict:
-    return {
+def gecmis_ilac(donemler: list[IlacDonemi]) -> dict:
+    """MedicationStatement (şu an kayıtlı ilaç satırı OLMAYAN, yalnızca `ilac_donemi`nde bulunan ilaç; çoğunlukla geçmiş ilaç).
+    id: ilac-gecmis-<en küçük dönem id>. Durum dönemden türetilir (kapanmışsa 'completed', sürüyorsa 'active')."""
+    gecerli = sorted(gecerli_donemler(donemler), key=lambda d: (d.baslangic, d.id or 0))
+    ilk = donemler[0]
+    kaynak = {
+        "resourceType": "MedicationStatement",
+        "id": f"ilac-gecmis-{min(d.id for d in donemler)}",
+        "status": ilac_durumu(None, donemler),
+        "medicationCodeableConcept": {"text": ilk.ilac_ad},
+        "subject": {"reference": f"Patient/{ilk.kisi_id}"},
+    }
+    if gecerli and gecerli[-1].doz:
+        kaynak["dosage"] = [{"text": gecerli[-1].doz}]
+    _donem_alanlari(kaynak, donemler)
+    return kaynak
+
+
+def alerji_dogrulama_kodu(kayit: AlerjiKaydi | None) -> str:
+    """AllergyIntolerance.verificationStatus. `confirmed` YALNIZCA doğrulama kaydı 'confirmed' ve dolu kanıt metni varsa;
+    kayıt yoksa, kanıt boşsa ya da değer tanınmıyorsa 'unconfirmed'. Otomatik 'confirmed' üretilmez."""
+    if kayit is not None and kayit.dogrulama == "confirmed" and (kayit.kanit or "").strip():
+        return "confirmed"
+    return "unconfirmed"
+
+
+def alerji(a: Alerji, kayit: AlerjiKaydi | None = None) -> dict:
+    kod = alerji_dogrulama_kodu(kayit)
+    kaynak = {
         "resourceType": "AllergyIntolerance",
         "id": f"alerji-{a.id}",
         "verificationStatus": {"coding": [{
             "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
-            "code": "confirmed"}]},
+            "code": kod}]},
         "code": {"text": a.ad},
         "patient": {"reference": f"Patient/{a.kisi_id}"},
     }
+    if kod == "confirmed":
+        kaynak["extension"] = [{"url": ALERJI_KANIT_URL, "valueString": kayit.kanit.strip()}]
+    return kaynak
 
 
 def tahlil(t: Tahlil) -> dict:
@@ -101,11 +243,12 @@ def tahlil(t: Tahlil) -> dict:
     return kaynak
 
 
-def aile_oykusu(hasta_id: str, derece: int, onayli: bool, icd_kodlari: list[str]) -> dict:
+def aile_oykusu(hasta_id: str, derece: int, onayli: bool, icd_kodlari: list[str], sira: int | None = None) -> dict:
     """Akrabanın ADI ve YAKINLIK ADI (anne, amca...) bilerek gönderilmez: yalnızca derece.
     Akraba aile analizine katılmıyorsa tanıları da gönderilmez (withheld)."""
     kaynak = {
         "resourceType": "FamilyMemberHistory",
+        **({"id": f"aile-{hasta_id}-{sira}"} if sira is not None else {}),     # yalnızca konum; akraba kimliği DEĞİL
         "status": "completed",
         "patient": {"reference": f"Patient/{hasta_id}"},
         "relationship": {"coding": [{
@@ -120,3 +263,53 @@ def aile_oykusu(hasta_id: str, derece: int, onayli: bool, icd_kodlari: list[str]
             "system": "http://terminology.hl7.org/CodeSystem/history-absent-reason", "code": "withheld",
             "display": "Information Withheld"}]}
     return kaynak
+
+
+# ------------------------------------------------------------------ #
+# CapabilityStatement: yalnızca GERÇEKTEN sunulanlar. Test, bu tabloyu uygulamanın yollarıyla karşılaştırır.
+# ------------------------------------------------------------------ #
+DESTEKLENEN_KAYNAKLAR = {
+    # tür: (etkileşimler, arama parametreleri [(ad, tür, açıklama)])
+    "Patient": (("read",), ()),
+    "Condition": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),)),
+    "MedicationStatement": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),)),
+    "AllergyIntolerance": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),)),
+    "Observation": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),
+                                       ("code", "token", "LOINC kodu ya da kısa kod (ör. hba1c)"))),
+}
+
+
+def yetenek_bildirimi(taban_url: str, surum: str) -> dict:
+    kaynaklar = []
+    for tur, (etkilesimler, parametreler) in DESTEKLENEN_KAYNAKLAR.items():
+        k = {"type": tur, "interaction": [{"code": e} for e in etkilesimler]}
+        if parametreler:
+            k["searchParam"] = [{"name": a, "type": t, "documentation": d} for a, t, d in parametreler]
+        kaynaklar.append(k)
+    return {
+        "resourceType": "CapabilityStatement",
+        "status": "draft",
+        "experimental": True,
+        "date": "2026-12-18",
+        "publisher": "Sağlık İzi (akademik simülasyon prototipi)",
+        "description": (
+            "SİMÜLE e-Nabız servisi: gerçek e-Nabız veya hastane bağlantısı DEĞİLDİR; tüm kayıtlar sentetiktir. "
+            "FHIR R4 (4.0.1) kaynak yapısına yaklaşır; bir resmî doğrulayıcıyla veya TR Core profiliyle doğrulanmamıştır. "
+            "Desteklenen: aşağıda listelenen okuma/arama işlemleri. Desteklenmeyenler: oluşturma, güncelleme, silme, "
+            "sürüm geçmişi, _include/_revinclude, sayfalama, transaction/batch, profil doğrulaması."),
+        "kind": "instance",
+        "software": {"name": "Sağlık İzi API", "version": surum},
+        "implementation": {"description": "Sağlık İzi simüle e-Nabız (sentetik veri)", "url": taban_url.rstrip("/")},
+        "fhirVersion": FHIR_SURUMU,
+        "format": ["json"],
+        "rest": [{
+            "mode": "server",
+            "documentation": (
+                "Soy ağacı (FamilyMemberHistory) bu FHIR tabanında DEĞİL, /mock/edevlet/soyagaci altında bir searchset "
+                "Bundle olarak sunulur; burada bir kaynak türü olarak desteklendiği iddia edilmez."),
+            "security": {"description": (
+                "Sağlık verisi uç noktaları simüle e-Devlet OAuth 2.0 akışından alınan Bearer bilet ister; gerçek "
+                "kimlik doğrulaması değildir. Bu /metadata uç noktası bilet istemez ve hasta verisi içermez.")},
+            "resource": kaynaklar,
+        }],
+    }

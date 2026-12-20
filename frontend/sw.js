@@ -1,5 +1,5 @@
 /* Sağlık İzi – service worker (ağ öncelikli, çevrimdışıyken önbellek) */
-const CACHE = 'saglik-izi-v15';
+const CACHE = 'saglik-izi-v24';   // v24: hekim sorgu etiketi canlı modda 'Hastayı aç' (hekim.html, app.js), api-service.js yorumu; v23: hasta aramasi POST (api-service.js); v22: Brier 5 basamak (app.js); v21: SHAP açıklamaları ve tek sütun düzeni (app.js, style.css); v20: yönlü SHAP bölümü ve model notu (app.js, mock-data.js, style.css); v19: denetim bölümü (gecmis-ui.js, mock-gecmis.js, api-service.js, mock-data.js, dashboard.html); v18: sağlık geçmişi (gecmis-ui.js, mock-gecmis*.js); v17: arayüz yenileme (style.css, ui-fx.js, HTML'ler); v16: canlı risk analizi (api-service.js, mock-data.js, app.js, dashboard.html değişti)
 const DOSYALAR = [
   './',
   'index.html',
@@ -11,8 +11,12 @@ const DOSYALAR = [
   'css/style.css',
   'js/mock-data.js',
   'js/api-service.js',
+  'js/gecmis-ui.js',
+  'js/mock-gecmis.js',
+  'js/mock-gecmis-veri.js',
   'js/app.js',
   'js/hesap.js',
+  'js/ui-fx.js',
   'js/vendor/chart.umd.min.js',
   'manifest.json',
   'icons/icon.svg',

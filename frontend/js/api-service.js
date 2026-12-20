@@ -5,9 +5,10 @@
  *   USE_MOCK_DATA = false → FastAPI servislerinden HL7 FHIR (R4) JSON alınır,
  *                           arayüz biçimine çevrilip veri katmanına yüklenir.
  *
- * Canlı modda gelenler: demografi, tanılar, ilaçlar, alerjiler, aile öyküsü.
- * Skor ve risk modeli, tahliller, tedavi takibi, taramalar ve onay kayıtları
- * henüz simülasyondur. Beklenen yanıt biçimleri: API-SOZLESMESI.md
+ * Canlı modda gelenler: demografi, tanılar, ilaçlar, alerjiler, aile öyküsü, tahliller (FHIR Observation) ve
+ * GET /api/analiz/{kisi_id} (XGBoost risk motoru: Sağlık İzi Skoru, sistem/hastalık riskleri, SHAP faktörleri,
+ * ilaç/alerji uyarıları, tarama takvimi, hekim özeti). Canlı analiz alınamazsa simülasyon sonucu GÖSTERİLMEZ (hata verilir).
+ * Tedavi yanıtı takibi ve onay kayıtları hâlâ kısmen istemci tarafındadır. Beklenen yanıt biçimleri: API-SOZLESMESI.md
  */
 (function (root) {
   'use strict';
@@ -19,6 +20,7 @@
     try { return (JSON.parse(sessionStorage.getItem('si_oturum')) || {}).token || null; } catch (e) { return null; }
   };
   const ZAMAN_ASIMI_MS = 8000;
+  const ANALIZ_ZAMAN_ASIMI_MS = 20000;   // ilk istekte modeller henüz yüklenmemiş olabilir
 
   /* [Backend bağlantısı] Bilet geçersizse (ör. sunucu yeniden başladı) kullanıcı giriş ekranına döner */
   function oturumBitti() {
@@ -38,9 +40,9 @@
     throw hata;
   }
 
-  async function getir(yol) {
+  async function getir(yol, zamanAsimi = ZAMAN_ASIMI_MS) {
     const iptal = new AbortController();
-    const sayac = setTimeout(() => iptal.abort(), ZAMAN_ASIMI_MS);
+    const sayac = setTimeout(() => iptal.abort(), zamanAsimi);
     let yanit;
     const biletli = Boolean(belirtec());
     try {
@@ -93,7 +95,7 @@
       .filter((r) => !['entered-in-error', 'refuted'].includes(durumu(r.verificationStatus)))
       .map((r) => {
         const kod = icdKodu(r.code);
-        return { kod, ad: metin(r.code, 'Condition'), tip: /^(J0|E55)/.test(kod) ? 'Akut' : 'Kronik' };
+        return { kod, ad: metin(r.code, 'Condition'), tip: 'Sınıflandırılmadı' }  // kronik/akut ICD harfinden türetilmez; kayıtlı sınıf /api/gecmis'ten gelir;
       });
   }
 
@@ -152,6 +154,34 @@
     }).filter((a) => [1, 2, 3].includes(a.derece));
   }
 
+  /* Observation → arayüz tahlil biçimi: { kod, ad, birim, alt, ust, olcumler: [{ tarih: 'YYYY-MM', deger, simule }] }
+   * Kısa kod (sbp, hba1c…) fhir.py'nin eklediği https://saglikizi.demo/test sistemindeki kodudur. */
+  function tahlilleriCevir(paket) {
+    const grup = {};
+    kaynaklar(paket, 'Observation').forEach((r) => {
+      const kod = (kodlar(r.code).find((c) => /saglikizi\.demo\/test/.test(c.system || '')) || {}).code;
+      if (!kod || !r.valueQuantity || !r.effectiveDateTime) return;
+      const aralik = (r.referenceRange || [])[0] || {};
+      const g = grup[kod] || (grup[kod] = {
+        kod, ad: metin(r.code, 'Observation'), birim: r.valueQuantity.unit,
+        alt: aralik.low ? aralik.low.value : undefined, ust: aralik.high ? aralik.high.value : undefined, olcumler: []
+      });
+      g.olcumler.push({ tarih: r.effectiveDateTime.slice(0, 7), deger: r.valueQuantity.value, simule: false });
+    });
+    return Object.values(grup).map((g) => Object.assign(g, { olcumler: g.olcumler.sort((a, b) => a.tarih.localeCompare(b.tarih)) }));
+  }
+
+  /* ---------- [Backend bağlantısı] Risk analizi: GET /api/analiz/{kisi_id} ---------- */
+  const ekIlaclar = (id) => { try { return root.SaglikIziData.ekIlacIdleri(id); } catch (e) { return []; } };
+  const analizGetir = (id, ek = []) =>
+    getir(`/api/analiz/${encodeURIComponent(id)}${ek.length ? '?ek_ilac=' + ek.map(encodeURIComponent).join(',') : ''}`, ANALIZ_ZAMAN_ASIMI_MS);
+
+  /** Simüle ilaç seçimi ya da enfeksiyon tedavisi değişince analiz (ilaç uyarıları, özet) sunucudan yeniden alınır */
+  async function analizYenile(id) {
+    const analiz = await analizGetir(id, ekIlaclar(id));
+    root.SaglikIziData.canliKayitYukle(id, { canliAnaliz: analiz });
+  }
+
   /* ---------- [Backend bağlantısı] Giriş (simüle e-Devlet OAuth + demo hekim) ---------- */
   /** POST isteği; hata olursa sunucunun Türkçe açıklamasını (detail) fırlatır */
   async function gonder(yol, govde, { biletsiz = false } = {}) {
@@ -186,8 +216,9 @@
     return yanit.status === 204 ? null : yanit.json();
   }
 
-  /* ---------- [Backend bağlantısı] Hekim erişimi (e-Nabız modeli) ----------
-   * Hekim hastayı onay beklemeden görür; her açış kaydedilir; hasta istediği hekimi engelleyebilir. */
+  /* ---------- [Backend bağlantısı] Hekim erişimi (simüle e-Nabız) ----------
+   * Hekim, hasta onayı beklemeden, yalnızca aktif SENTETİK tedavi ilişkisi varsa görür (yoksa 403); hasta engeli ilişkiye üstündür;
+   * her açış kaydedilir; hasta istediği hekimi engelleyebilir. */
   const erisimOzeti = (id) => getir(`/api/erisim/${encodeURIComponent(id)}`);   // { kayitlar, engeller }
   const hekimiEngelle = (id, sicil) =>
     istek('PUT', `/api/erisim/${encodeURIComponent(id)}/engel/${encodeURIComponent(sicil)}`);
@@ -209,11 +240,14 @@
   }
 
   /** Hekim T.C. ile hastayı bulur. Tıbbi bilgi gelmez; yalnızca boş bir yer tutucu profil açılır
-   *  (onay gelince hastaYukle asıl kayıtları doldurur). */
+   *  (onay gelince hastaYukle asıl kayıtları doldurur).
+   *  T.C. YALNIZCA POST gövdesinde gider (URL/sorgu dizesine konmaz; sunucu günlüklerine ve tarayıcı geçmişine girmesin).
+   *  404 → null: numara kayıtlı değil YA DA hekimin hastayla aktif (sentetik) tedavi ilişkisi yok — sunucu ikisini ayırt etmez.
+   *  403 (vefat / hasta engeli) ve 422 hataları sunucunun mesajıyla fırlatılır (e.durum taşınır). */
   async function hekimHastaAra(tc) {
     let yanit;
     try {
-      yanit = await getir(`/api/hekim/hasta-ara?tc=${encodeURIComponent(tc)}`);
+      yanit = await gonder('/api/hekim/hasta-ara', { tc });
     } catch (e) {
       if (e.durum === 404) return null;
       throw e;
@@ -233,7 +267,10 @@
   }
 
   async function aileOnayiKaydet(id, katiliyor) {
-    if (USE_MOCK_DATA) return;
+    if (USE_MOCK_DATA) {
+      if (gecmisMock()) gecmisMock().denetimeOnayYaz(id, 'aile_analizi', katiliyor);
+      return;
+    }
     const yanit = await fetch(`${API_KOKU}/api/onay/aile/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -241,6 +278,42 @@
       body: JSON.stringify({ katiliyor: Boolean(katiliyor) })
     });
     if (!yanit.ok) await hataFirlat('/api/onay/aile', yanit, Boolean(belirtec()));
+  }
+
+  /* ---------- Sağlık geçmişi, aile tedavi karşılaştırması, karar destek (canlıda backend; simülasyonda mock-gecmis.js) ---------- */
+  const gecmisMock = () => root.SaglikIziGecmisMock || null;
+  // Geçmiş verisi yoksa (örn. eski veritabanı) ekran kırılmasın: null döner ve arayüz "veri yok" der; hata mesajı korunur
+  async function gecmisGetir(id) {
+    if (USE_MOCK_DATA) return gecmisMock() ? gecmisMock().gecmis(id) : null;
+    return getir(`/api/gecmis/${encodeURIComponent(id)}`);
+  }
+  /** Kişinin kendi verisine kimin baktığı ve onay değişiklikleri (yalnızca kendisi). Alınamazsa null: ekran kırılmaz. */
+  async function denetimGetir(id) {
+    if (USE_MOCK_DATA) return gecmisMock() ? gecmisMock().denetim(id) : null;
+    return getir(`/api/denetim/${encodeURIComponent(id)}`);
+  }
+  async function aileGecmisiGetir(id) {
+    if (USE_MOCK_DATA) return gecmisMock() ? gecmisMock().aileGecmisi(id) : null;
+    return getir(`/api/aile-gecmisi/${encodeURIComponent(id)}`);
+  }
+  async function kararDestekGetir(id) {
+    if (USE_MOCK_DATA) return gecmisMock() ? gecmisMock().kararDestek(id) : null;
+    return getir(`/api/karar-destek/${encodeURIComponent(id)}`, ANALIZ_ZAMAN_ASIMI_MS);
+  }
+  /** Akrabanın "tedavi geçmişim yakınımın hekimine gösterilebilir" onayı (aile analizi onayından AYRI) */
+  async function tedaviOnayiOku(id) {
+    if (USE_MOCK_DATA) return gecmisMock() ? gecmisMock().tedaviOnayi(id) : false;
+    return Boolean((await getir(`/api/onay/aile-tedavi/${encodeURIComponent(id)}`)).onay);
+  }
+  async function tedaviOnayiKaydet(id, onay) {
+    if (USE_MOCK_DATA) { if (gecmisMock()) gecmisMock().tedaviOnayiAyarla(id, onay); return; }
+    const yanit = await fetch(`${API_KOKU}/api/onay/aile-tedavi/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json' },
+        belirtec() ? { Authorization: `Bearer ${belirtec()}` } : {}),
+      body: JSON.stringify({ onay: Boolean(onay) })
+    });
+    if (!yanit.ok) await hataFirlat('/api/onay/aile-tedavi', yanit, Boolean(belirtec()));
   }
 
   /**
@@ -253,25 +326,30 @@
     const q = encodeURIComponent(id);
     // [Backend bağlantısı] Katılım onayı önce sunucudan okunur (soy ağacı isteği buna göre yapılır)
     const katiliyor = await aileOnayiOku(id);
-    const [hasta, tani, ilac, alerji, aile] = await Promise.all([
+    const [hasta, tani, ilac, alerji, aile, tahlil, analiz] = await Promise.all([
       getir(`/mock/enabiz/fhir/Patient/${q}`),
       getir(`/mock/enabiz/fhir/Condition?patient=${q}`),
       getir(`/mock/enabiz/fhir/MedicationStatement?patient=${q}`),
       getir(`/mock/enabiz/fhir/AllergyIntolerance?patient=${q}`),
-      katiliyor ? getir(`/mock/edevlet/soyagaci?patient=${q}`) : null
+      katiliyor ? getir(`/mock/edevlet/soyagaci?patient=${q}`) : null,
+      getir(`/mock/enabiz/fhir/Observation?patient=${q}`),
+      analizGetir(id, ekIlaclar(id))   // hata olursa tüm yükleme hata verir: simülasyona SESSİZCE dönülmez
     ]);
     D.canliKayitYukle(id, Object.assign(hastaCevir(hasta), {
       tanilar: tanilariCevir(tani),
       ilaclar: ilaclariCevir(ilac),
       alerjiler: alerjileriCevir(alerji),
-      aile: aile ? aileyiCevir(aile) : []
+      aile: aile ? aileyiCevir(aile) : [],
+      canliTahliller: tahlilleriCevir(tahlil),
+      canliAnaliz: analiz
     }));
     // Profil artık tarayıcıda var (kohorttan gelen kişide ilk kez burada oluşur) → onay ona yazılır
     D.aileKatilimiAyarla(id, katiliyor);
   }
 
   root.SaglikIziApi = Object.freeze({
-    canli: !USE_MOCK_DATA, hastaYukle, aileOnayiKaydet, girisYap, hekimGirisi, hekimHastaAra, oturumBitti,
+    canli: !USE_MOCK_DATA, hastaYukle, analizYenile, aileOnayiKaydet, gecmisGetir, denetimGetir, aileGecmisiGetir, kararDestekGetir,
+    tedaviOnayiOku, tedaviOnayiKaydet, girisYap, hekimGirisi, hekimHastaAra, oturumBitti,
     erisimOzeti, hekimiEngelle, engeliKaldir
   });
 })(window);

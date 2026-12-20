@@ -54,9 +54,9 @@ def main():
     kontrol(iste("/api/hekim/giris", {"sicil": "DR-1001", "parola": "yanlis"})[0] == 401, "Hekim yanlış parola")
     hekim = iste("/api/hekim/giris", {"sicil": "DR-1001", "parola": "demo1234"})[1]["access_token"]
     bilet82 = birey_girisi("00000000082")
-    kontrol(iste("/api/hekim/hasta-ara?tc=00000010051", bilet=hekim)[1] == {"id": "SNT-10051"}, "Hekim T.C. ile hasta bulur")
-    kontrol(iste("/api/hekim/hasta-ara?tc=00000010051", bilet=bilet45)[0] == 403, "Birey hasta arayamaz")
-    kontrol(iste("/api/hekim/hasta-ara?tc=00000010051")[0] == 403, "Biletsiz hasta araması reddedilir")
+    kontrol(iste("/api/hekim/hasta-ara", {"tc": "00000010005"}, bilet=hekim)[1] == {"id": "SNT-10005"}, "Hekim T.C. ile (ilişkili) hasta bulur")
+    kontrol(iste("/api/hekim/hasta-ara", {"tc": "00000010005"}, bilet=bilet45)[0] == 403, "Birey hasta arayamaz")
+    kontrol(iste("/api/hekim/hasta-ara", {"tc": "00000010005"})[0] == 403, "Biletsiz hasta araması reddedilir")
 
     # --- Sağlık verisi yetkisi ---
     kontrol(iste("/mock/enabiz/fhir/Condition?patient=SNT-0045")[0] == 401, "Biletsiz sağlık verisi okunamaz")
@@ -114,7 +114,7 @@ def main():
     kontrol(iste("/api/erisim/SNT-0082/engel/DR-1001", bilet=bilet82, yontem="PUT")[0] == 200, "Hasta hekimi engeller")
     durum, h = iste("/mock/enabiz/fhir/Condition?patient=SNT-0082", bilet=hekim)
     kontrol(durum == 403 and "kapatmış" in h["detail"], "Engellenen hekim veriyi göremez")
-    kontrol(iste("/api/hekim/hasta-ara?tc=00000000082", bilet=hekim)[0] == 403, "Engellenen hekim hastayı arayamaz")
+    kontrol(iste("/api/hekim/hasta-ara", {"tc": "00000000082"}, bilet=hekim)[0] == 403, "Engellenen hekim hastayı arayamaz")
     kontrol(iste("/mock/enabiz/fhir/Condition?patient=SNT-0082", bilet=bilet82)[0] == 200, "Hasta kendi verisini görmeye devam eder")
     kontrol(iste("/api/erisim/SNT-0082/engel/DR-1001", bilet=bilet82, yontem="DELETE")[0] == 204, "Hasta engeli kaldırır")
     kontrol(iste("/mock/enabiz/fhir/Condition?patient=SNT-0082", bilet=hekim)[0] == 200, "Engel kalkınca hekim yine görür")
@@ -133,6 +133,16 @@ def main():
             "Teşhis edilmemiş diyabetlinin HbA1c'si yüksek")
     yollar = json.dumps(iste("/openapi.json")[1]["paths"])
     kontrol("gizli" not in yollar, "Teşhis edilmemiş hastalık bilgisi hiçbir uç noktada yok")
+
+    # --- Yapay zekâ risk motoru: GET /api/analiz/{kisi_id} ---
+    durum, a45 = iste("/api/analiz/SNT-0045", bilet=bilet45)
+    kontrol(durum == 200 and 0 <= a45["saglik_izi_skoru"]["deger"] <= 100, "Analiz: kişi kendi analizini alır, Sağlık İzi Skoru 0-100")
+    kontrol(iste("/api/analiz/SNT-0045")[0] == 401, "Analiz: biletsiz istek reddedilir (401)")
+    kontrol(iste("/api/analiz/SNT-0045", bilet=bilet82)[0] == 403, "Analiz: birey başkasının analizini göremez (403)")
+    kontrol(iste("/api/analiz/YOK", bilet=hekim)[0] == 404, "Analiz: olmayan hasta → 404")
+    kontrol(iste("/api/analiz/SNT-0082", bilet=hekim)[0] == 200, "Analiz: hekim hastanın analizini alır")
+    kontrol(sum(f["oran"] for f in a45["faktorler"]) == 100, "Analiz: SHAP faktör payları toplamı 100")
+    kontrol("gizli" not in json.dumps(a45).lower(), "Analiz: teşhis edilmemiş hastalık bilgisi yanıtta yok")
 
     # --- Sonuç ---
     gecen = sum(g for g, _ in sonuclar)

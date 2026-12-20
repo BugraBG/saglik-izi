@@ -176,6 +176,7 @@ işlenebilir (açık rıza md. 6/3-(a)'daki ayrı bir işleme şartıdır). Kayn
 Projede tüm veri sentetik olduğundan kişisel veri işlenmez; bu not, hekim erişimi tasarımının gerekçesi içindir.
 Uygulanan tasarım (ekip kararı, 14.12.2026): e-Nabız modeli — hekim hastanın kaydını onay beklemeden açar,
 her açış hastanın "kayıtlarıma bakan doktorlar" listesine yazılır, hasta istediği hekimi engelleyebilir.
+> **Tarihsel not:** Yukarıdaki karar 14.12.2026 tarihlidir ve o günkü tasarımı anlatır. Sonraki pakette (P5-01) hekim erişimi hastayla **aktif sentetik tedavi ilişkisine** bağlandı (ilişki yoksa 403; hasta engeli ilişkiye üstündür). Güncel davranış için `README.md` ve `frontend/API-SOZLESMESI.md` esas alınmalıdır.
 
 ---
 

@@ -125,7 +125,8 @@
     diyabet: ['Tip 2 diyabet'],
     kolorektal: ['Kolon kanseri'],
     hipotiroidi: ['Hipotiroidi'],
-    hiperlipidemi: ['Hiperlipidemi']
+    hiperlipidemi: ['Hiperlipidemi'],
+    hipertansiyon: ['Hipertansiyon']
   };
 
   const AILE_MODELI = {
@@ -135,13 +136,15 @@
     },
     'SNT-0082': {
       bagisiklik: { g: 6, gSkor: 0 }, kalpDamar: { g: 8, gSkor: 2 },
-      hipotiroidi: { g: 12, gSkor: 0 }, hiperlipidemi: { g: 12, gSkor: 0 }
+      hipotiroidi: { g: 12, gSkor: 0 }, hiperlipidemi: { g: 12, gSkor: 0 },
+      hipertansiyon: { g: 14, gSkor: 0 }
     }
   };
   const GENEL_MODEL = {
     kalpDamar: { g: 17, gSkor: 7 }, solunum: { g: 10, gSkor: 0 }, bagisiklik: { g: 6, gSkor: 0 },
     sindirim: { g: 24, gSkor: 0 }, diyabet: { g: 30, gSkor: 0 }, kolorektal: { g: 40, gSkor: 0 },
-    hipotiroidi: { g: 12, gSkor: 0 }, hiperlipidemi: { g: 12, gSkor: 0 }
+    hipotiroidi: { g: 12, gSkor: 0 }, hiperlipidemi: { g: 12, gSkor: 0 },
+    hipertansiyon: { g: 14, gSkor: 0 }
   };
 
   /* ------------------------------------------------------------------ *
@@ -191,7 +194,8 @@
     'SNT-0082': [
       { ad: 'Alerjik astım', temel: 18 },
       { ad: 'Hipotiroidi', temel: 8, bilesen: 'hipotiroidi' },
-      { ad: 'Hiperlipidemi', temel: 10, bilesen: 'hiperlipidemi' }
+      { ad: 'Hiperlipidemi', temel: 10, bilesen: 'hiperlipidemi' },
+      { ad: 'Hipertansiyon', temel: 14, bilesen: 'hipertansiyon' }
     ]
   };
 
@@ -241,7 +245,8 @@
     'Kolorektal kanser': 'Kontrol zamanını doktorunuzla konuşun. Dışkıda kan veya açıklanamayan kilo kaybında beklemeyin.',
     'Alerjik astım': 'Polen mevsiminde nefes darlığı veya hırıltı olursa doktora başvurun.',
     'Hipotiroidi': 'Sürekli yorgunluk veya kilo artışı olursa tiroid testi isteyin.',
-    'Hiperlipidemi': 'Kan yağlarınızı belirli aralıklarla ölçtürün; yağlı beslenmeyi sınırlayın.'
+    'Hiperlipidemi': 'Kan yağlarınızı belirli aralıklarla ölçtürün; yağlı beslenmeyi sınırlayın.',
+    'Hipertansiyon': 'Tansiyonunuzu düzenli ölçtürün, tuzu azaltın ve hareket edin. Değerlendirme için hekiminize danışın.'
   };
   const SADE_RISK = {
     'Kardiyovasküler olay': 'Kalp krizi veya felç',
@@ -249,7 +254,8 @@
     'Kolorektal kanser': 'Kalın bağırsak kanseri',
     'Alerjik astım': 'Alerjiye bağlı astım',
     'Hipotiroidi': 'Tiroidin az çalışması',
-    'Hiperlipidemi': 'Kanda yağ yüksekliği'
+    'Hiperlipidemi': 'Kanda yağ yüksekliği',
+    'Hipertansiyon': 'Yüksek tansiyon'
   };
   const SADE_TARAMA = {
     'HbA1c testi': 'Şeker testi (son 3 ayın ortalaması)',
@@ -273,7 +279,8 @@
     { ad: 'Tip 2 diyabet', temel: 15, bilesen: 'diyabet' },
     { ad: 'Kolorektal kanser', temel: 8, bilesen: 'kolorektal' },
     { ad: 'Hipotiroidi', temel: 6, bilesen: 'hipotiroidi' },
-    { ad: 'Hiperlipidemi', temel: 10, bilesen: 'hiperlipidemi' }
+    { ad: 'Hiperlipidemi', temel: 10, bilesen: 'hiperlipidemi' },
+    { ad: 'Hipertansiyon', temel: 12, bilesen: 'hipertansiyon' }
   ];
 
   /* Skor faktörlerinin dağılımı (%), ailesel bileşen açıkken */
@@ -606,7 +613,41 @@
     ];
   }
 
+  /* ------------------------------------------------------------------ *
+   * [Canlı analiz] GET /api/analiz/{kisi_id} yanıtı (XGBoost + SHAP + kural tabanlı karar destek), api-service.js
+   * tarafından profile `canliAnaliz` olarak yüklenir. Canlı modda simülasyon ASLA canlı sonuç gibi gösterilmez:
+   * analiz yüklenmemişse hata fırlatılır. Mock modda (canlı analiz yok) aşağıdaki simülasyon çalışır.
+   * ------------------------------------------------------------------ */
+  const canliMod = () => Boolean(root.SaglikIziApi && root.SaglikIziApi.canli);
+  const testAdlari = {};   // canlı Observation'lardan gelen test adları (sade ad bulunamazsa kullanılır)
+
+  function canliAnaliz(profilId) {
+    const p = profilBul(profilId);
+    if (p.canliAnaliz) return p.canliAnaliz;
+    if (canliMod()) throw new Error('Canlı analiz sonucu yüklenmedi; simülasyon sonucu canlı veri gibi gösterilmez.');
+    return null;
+  }
+
+  function canliSkor(profilId, a) {
+    return {
+      profilId,
+      canli: true,
+      genelSkor: a.saglik_izi_skoru.deger,
+      degisim3Ay: null,   // geçmiş skor kaydı yok: sahte değişim/trend uydurulmaz
+      trend: { etiketler: [], degerler: [], yeterliGecmis: false, mesaj: a.trend.mesaj },
+      sistemler: a.sistemler.map((s) => ({
+        anahtar: s.anahtar, ad: s.ad, risk: s.risk, duzey: s.duzey, aileselKatki: s.aileselKatki,
+        aciklama: s.aciklama, yontem: s.yontem
+      })),
+      faktorler: a.faktorler.map((f) => ({ ad: f.ad, oran: f.oran })),
+      faktorNotu: a.faktor_notu + (a.m_ogrenildi ? '' : ' Mevsim etkisi, eğitim verisinde değişkenlik olmadığından model tarafından öğrenilmedi.'),
+      G: { durum: a.aile.g_durumu, sistemler: {}, genelSkor: 0 }
+    };
+  }
+
   function skorHesapla(profilId) {
+    const canli = canliAnaliz(profilId);
+    if (canli) return canliSkor(profilId, canli);
     const p = profilBul(profilId);
     const durum = onaylar(profilId);
     const hepsiAcik = {};
@@ -653,6 +694,16 @@
   }
 
   function hastalikRiskleri(profilId) {
+    const canli = canliAnaliz(profilId);
+    if (canli) {
+      // Kişinin zaten tanısı olan hastalık "risk" olarak listelenmez (simülasyondaki genel kuralla aynı)
+      return canli.hastalik_riskleri.filter((h) => !h.tani_kaydi_var).map((h) => ({
+        ad: h.ad, sadeAd: SADE_RISK[h.ad] || h.sade_ad, dikkat: DIKKAT[h.ad] || 'Belirtiler için doktorunuza danışın.',
+        risk: h.risk, duzey: h.duzey, yontem: h.yontem,
+        shap: h.shap_faktorleri || null,           // yalnızca ML modeli olan hedeflerde (kural tabanlı göstergede SHAP uydurulmaz)
+        kanit: h.degerlendirme_kanit || null       // ek model değerlendirmesinden olasılık bilgisi kanıtı (yoksa uyarı gösterilmez)
+      })).sort((a, b) => b.risk - a.risk);
+    }
     const durum = onaylar(profilId);
     const skor = skorHesapla(profilId);
     // Kişinin zaten tanısı olan hastalık "risk" olarak listelenmez
@@ -673,6 +724,12 @@
   }
 
   function etkilesimleriBul(profilId) {
+    const canli = canliAnaliz(profilId);
+    if (canli) {
+      return canli.ilac_uyarilari.filter((u) => u.etkilesim).map((u) => ({
+        ilaclar: u.etkilesim.ilaclar, duzey: u.duzey, risk: u.etkilesim.risk, aciklama: u.etkilesim.aciklama, oneri: u.etkilesim.oneri
+      }));
+    }
     const ilaclar = profilBul(profilId).ilaclar;
     return ETKILESIM_KURALLARI
       .map((kural) => {
@@ -716,6 +773,11 @@
    * ilacın güvenli olduğu anlamına gelmez.
    */
   function ilacUyarilari(profilId) {
+    const canli = canliAnaliz(profilId);
+    if (canli) {
+      return canli.ilac_uyarilari.map(({ id, duzey, baslik, metin, klinikBaslik, klinikMetin }) =>
+        ({ id, duzey, baslik, metin, klinikBaslik, klinikMetin }));
+    }
     const p = profilBul(profilId);
     const ilaclar = aktifIlaclar(profilId);
     const grupta = (g) => ilaclar.filter((i) => i.grup === g);
@@ -791,7 +853,15 @@
 
   /* ---------- Tedavi yanıtı takibi ---------- */
   function tahliller(profilId) {
-    profilBul(profilId);
+    const p = profilBul(profilId);
+    if (p.canliTahliller) {
+      // Canlı mod: FHIR Observation'lardan gelen sonuçlar; tedavi eşiği (esik) tanımlı testlerde simülasyon tablosundan eklenir
+      return kopya(p.canliTahliller).map((t) => {
+        testAdlari[t.kod] = t.ad;
+        return Object.assign({}, t, TESTLER[t.kod] ? { esik: TESTLER[t.kod].esik } : {});
+      });
+    }
+    if (canliMod()) return [];   // canlı modda kayıt yoksa simülasyon tahlili gösterilmez
     const ekler = (oku(TAHLIL_KEY) || {})[profilId] || [];
     return Object.entries(TAHLILLER[profilId] || {}).map(([kod, olcumler]) => {
       const tum = olcumler.map(([tarih, deger]) => ({ tarih, deger, simule: false }))
@@ -801,6 +871,7 @@
   }
 
   function tahlilEkle(profilId, kod, deger) {
+    if (canliMod()) throw new Error('Canlı modda test sonucu simüle edilemez.');
     profilBul(profilId);
     const sayi = Number(deger);
     if (!(TAHLILLER[profilId] || {})[kod] || !Number.isFinite(sayi) || sayi <= 0) throw new Error('Geçersiz test sonucu');
@@ -1052,6 +1123,11 @@
   /* ---------- Taramalar ---------- */
   function taramaListesi(profilId) {
     const yapilan = (oku(TARAMA_KEY) || {})[profilId] || [];
+    const canli = canliAnaliz(profilId);
+    if (canli) {
+      return canli.tarama_takvimi.map((t) => ({ ad: t.ad, tarih: t.tarih, gerekce: t.gerekce, sadeAd: SADE_TARAMA[t.ad] || t.ad,
+        tamamlandi: yapilan.includes(t.ad) })).sort((a, b) => a.tarih.localeCompare(b.tarih));
+    }
     return kopya(profilBul(profilId).taramalar)
       .sort((a, b) => a.tarih.localeCompare(b.tarih))
       .map((t) => Object.assign(t, { sadeAd: SADE_TARAMA[t.ad] || t.ad, tamamlandi: yapilan.includes(t.ad) }));
@@ -1152,7 +1228,8 @@
     tedaviYaniti,
     hastalikTedavileri,
     enfeksiyonTedavisiAyarla,
-    sadeTestAdi: (kod) => ANLATIM[kod].etiket,
+    hekimOzeti: (profilId) => { const a = profilBul(profilId).canliAnaliz; return a ? a.hekim_ozeti : null; },
+    sadeTestAdi: (kod) => (ANLATIM[kod] || {}).etiket || (TESTLER[kod] || {}).ad || testAdlari[kod] || kod,
     antibiyotikBilgi: () => kopya(ANTIBIYOTIK_BILGI),
     tumVerileriSil
   };

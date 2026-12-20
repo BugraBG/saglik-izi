@@ -1,21 +1,24 @@
-"""Adım 1 — Özellik tablosu: her kişi = bir satır, modelin bakacağı sayılar.
+"""Adım 1 — Özellik girdileri: her kişi = bir satır, modelin bakacağı ham bilgiler.
 
 Çalıştırma (proje kökünde):  python -m ml.ozellikler
 Çıktı: ml/veri/ozellikler.csv  (.gitignore'da: veri her zaman fabrikadan yeniden üretilir)
 
-Sütunlar:
-  yas, erkek (1/0), bki, sigara (1/0)
-  kendi_<hastalık>      : kişide o hastalığın TANI kaydı var mı (1/0). Teşhis edilmemiş hastalıklar burada 0'dır;
-                          gerçek durum backend'deki gizli_hastalik tablosundadır (model değerlendirmesi için).
-  aile1_<hastalık>      : 1. derece akrabalardan kaçında var (anne, baba, kardeş, çocuk)
-  aile2_<hastalık>      : 2. derece (dede, nine, amca, hala, teyze, dayı, torun)
-  aile3_<hastalık>      : 3. derece (kuzen)
-GİZLİLİK: yalnızca aile analizine katılmayı ONAYLAMIŞ akrabalar sayılır (API'deki kuralın aynısı).
-Satırlar yalnızca YAŞAYAN kohort kişileridir (demo ve vefat etmiş kişiler eğitime girmez);
-vefat etmiş akrabaların hastalıkları ise aile öyküsü olarak sayılır.
+Bu modül hem EĞİTİMDE (ml/egitim.py) hem CANLI TAHMİNDE (ml/tahmin.py) aynı yolu kullanır:
+`girdileri_yukle()` veritabanından KisiGirdisi nesneleri üretir; alt skorlar (ml/alt_skorlar.py) bunlardan hesaplanır.
+
+Kullanılan veritabanı sütunları (veri sızıntısı önlemi): Kisi.dogum_tarihi, cinsiyet, bki, sigara, aile_katilimi, aile_no,
+anne_id, baba_id + Tani.icd_kodu (yalnızca klinik_durum='active' VE dogrulama='confirmed').
+KULLANILMAZ: Tahlil (hastalıktan türetildiği için), Ilac (tanıyı ele verir), GizliHastalik (yalnızca eğitim ETİKETİ).
+
+AİLE GİZLİLİĞİ — çift taraflı onay: bir akrabanın tanıları ancak (hastanın kendi Kisi.aile_katilimi == True) VE
+(akrabanın Kisi.aile_katilimi == True) ise hesaba katılır. Aksi halde o akraba yok sayılır (G'ye katkısı sıfır).
+KisiGirdisi akrabaları kimliksiz tutar: yalnızca (derece, hastalık kümesi).
+
+Eski sütunlar (kendi_<hastalık>, aile1_/aile2_/aile3_<hastalık>) `tablo_olustur()` ile hâlâ üretilir.
 """
 import sys
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -27,7 +30,6 @@ from sqlalchemy import select  # noqa: E402
 
 from app.akrabalik import derece  # noqa: E402
 from app.modeller import Kisi, Tani  # noqa: E402
-from app.veritabani import SessionLocal  # noqa: E402
 from veri.demo_kisiler import BUGUN  # noqa: E402
 
 # ICD-10 kodunun başı → hastalık adı (frontend'deki eşleştirmeyle uyumlu)
@@ -51,43 +53,101 @@ def hastalik_adi(icd: str) -> str | None:
     return None
 
 
-def yas(dogum) -> int:
-    return BUGUN.year - dogum.year - ((BUGUN.month, BUGUN.day) < (dogum.month, dogum.day))
+def yas(dogum, referans=BUGUN) -> int:
+    return referans.year - dogum.year - ((referans.month, referans.day) < (dogum.month, dogum.day))
+
+
+@dataclass
+class KisiGirdisi:
+    """Bir kişinin model girdisine dönüşecek ham bilgileri. Akrabalar kimliksizdir."""
+    id: str
+    yas: int
+    erkek: int
+    bki: float | None                      # None = bilinmiyor (0 değildir)
+    sigara: int | None                     # None = bilinmiyor
+    tanilar: frozenset                     # aktif+doğrulanmış tanılardan çıkan hastalık adları (HASTALIK_KODU anahtarları)
+    icd_kodlari: tuple                     # aynı tanıların ham ICD-10 kodları (akut enfeksiyon kuralları için)
+    aile_katiliyor: bool                   # kişinin KENDİ aile analizi onayı
+    akrabalar: tuple = ()                  # YALNIZCA çift taraflı onaylı akrabalar: (derece, hastalık kümesi)
+    toplam_akraba: int = 0                 # 1–3. dereceden kayıtlı akraba sayısı (onaydan bağımsız; yalnızca sayı)
+    aile_no: int = 0
+    vefat: bool = False
+    demo: bool = False
+    ay: int = BUGUN.month                  # mevsim bileşeni için referans ay (tekrarlanabilirlik: BUGUN)
+
+
+def _tani_kumeleri(db, kisi_idleri):
+    hastaliklari = defaultdict(set)
+    kodlar = defaultdict(list)
+    sorgu = select(Tani.kisi_id, Tani.icd_kodu).where(
+        Tani.kisi_id.in_(kisi_idleri), Tani.klinik_durum == "active", Tani.dogrulama == "confirmed")
+    for kid, icd in db.execute(sorgu):
+        kodlar[kid].append(icd)
+        ad = hastalik_adi(icd)
+        if ad:
+            hastaliklari[kid].add(ad)
+    return hastaliklari, kodlar
+
+
+def girdileri_yukle(db, kisi_idleri=None, referans=BUGUN) -> list:
+    """Girdi nesnelerini üretir.
+
+    kisi_idleri=None → eğitim kohortu: demo OLMAYAN ve YAŞAYAN herkes (satır olarak).
+    kisi_idleri=[...] → yalnızca bu kişiler (canlı tahmin; demo ya da vefat fark etmez).
+    Akrabalar kişinin ailesinden (aynı aile_no) alınır; vefat etmiş akrabaların hastalıkları aile öyküsü sayılır."""
+    if kisi_idleri is None:
+        hedefler = db.scalars(select(Kisi).where(~Kisi.demo, ~Kisi.vefat)).all()
+    else:
+        hedefler = [k for k in (db.get(Kisi, i) for i in kisi_idleri) if k]
+    aile_nolari = {k.aile_no for k in hedefler}
+    if not aile_nolari:
+        return []
+    aile = defaultdict(list)
+    for k in db.scalars(select(Kisi).where(Kisi.aile_no.in_(aile_nolari))):
+        aile[k.aile_no].append(k)
+    hastaliklari, kodlar = _tani_kumeleri(db, [k.id for uyeler in aile.values() for k in uyeler])
+
+    sonuc = []
+    for hedef in sorted(hedefler, key=lambda k: k.id):
+        uyeler = aile[hedef.aile_no]
+        agac = {u.id: (u.anne_id, u.baba_id) for u in uyeler}
+        onayli, toplam = [], 0
+        for akraba in uyeler:
+            if akraba.id == hedef.id:
+                continue
+            d = derece(agac, hedef.id, akraba.id)
+            if d not in (1, 2, 3):
+                continue   # eş, eşin ailesi ya da daha uzak akraba
+            toplam += 1
+            # ÇİFT TARAFLI ONAY: hastanın kendisi VE akraba aile analizine katılıyor olmalı
+            if hedef.aile_katilimi and akraba.aile_katilimi:
+                onayli.append((d, frozenset(hastaliklari.get(akraba.id, ()))))
+        sonuc.append(KisiGirdisi(
+            id=hedef.id, yas=yas(hedef.dogum_tarihi, referans), erkek=int(hedef.cinsiyet == "male"),
+            bki=hedef.bki, sigara=None if hedef.sigara is None else int(hedef.sigara),
+            tanilar=frozenset(hastaliklari.get(hedef.id, ())), icd_kodlari=tuple(kodlar.get(hedef.id, ())),
+            aile_katiliyor=bool(hedef.aile_katilimi), akrabalar=tuple(sorted(onayli, key=lambda x: x[0])),
+            toplam_akraba=toplam, aile_no=hedef.aile_no, vefat=bool(hedef.vefat), demo=bool(hedef.demo),
+            ay=referans.month))
+    return sonuc
 
 
 def tablo_olustur() -> pd.DataFrame:
+    """Eski biçimli özellik tablosu (kendi_/aile1_/aile2_/aile3_ sütunları). Artık çift taraflı onayı da uygular."""
+    from app.veritabani import SessionLocal
     with SessionLocal() as db:
-        kisiler = db.scalars(select(Kisi).where(~Kisi.demo)).all()   # demo kişiler eğitime girmez
-        hastaliklari = defaultdict(set)
-        for kid, icd in db.execute(select(Tani.kisi_id, Tani.icd_kodu).where(Tani.klinik_durum == "active")):
-            ad = hastalik_adi(icd)
-            if ad:
-                hastaliklari[kid].add(ad)
-
-    aileler = defaultdict(list)
-    for k in kisiler:
-        aileler[k.aile_no].append(k)
-
+        girdiler = girdileri_yukle(db)
     satirlar = []
-    for uyeler in aileler.values():
-        agac = {k.id: (k.anne_id, k.baba_id) for k in uyeler}
-        for k in uyeler:
-            if k.vefat:
-                continue
-            satir = {"id": k.id, "yas": yas(k.dogum_tarihi), "erkek": int(k.cinsiyet == "male"),
-                     "bki": k.bki, "sigara": int(bool(k.sigara))}
-            for h in HASTALIK_KODU:
-                satir[f"kendi_{h}"] = int(h in hastaliklari[k.id])
-                for d in (1, 2, 3):
-                    satir[f"aile{d}_{h}"] = 0
-            for akraba in uyeler:
-                if akraba.id == k.id or not akraba.aile_katilimi:
-                    continue   # onay vermeyen akrabanın hastalıkları görülmez
-                d = derece(agac, k.id, akraba.id)
-                if d in (1, 2, 3):
-                    for h in hastaliklari[akraba.id]:
-                        satir[f"aile{d}_{h}"] += 1
-            satirlar.append(satir)
+    for g in girdiler:
+        satir = {"id": g.id, "yas": g.yas, "erkek": g.erkek, "bki": g.bki, "sigara": g.sigara}
+        for h in HASTALIK_KODU:
+            satir[f"kendi_{h}"] = int(h in g.tanilar)
+            for d in (1, 2, 3):
+                satir[f"aile{d}_{h}"] = 0
+        for d, hastaliklar in g.akrabalar:
+            for h in hastaliklar:
+                satir[f"aile{d}_{h}"] += 1
+        satirlar.append(satir)
     return pd.DataFrame(satirlar).set_index("id").sort_index()
 
 

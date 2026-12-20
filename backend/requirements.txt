@@ -8,3 +8,8 @@ pandas
 scikit-learn
 xgboost
 shap
+numpy
+joblib
+# testler (pytest backend klasöründen: python -m pytest)
+pytest
+httpx

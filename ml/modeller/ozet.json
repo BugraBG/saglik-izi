@@ -1,0 +1,518 @@
+{
+  "surum": "1.0.0",
+  "tohum": 2026,
+  "kohort_n": 10008,
+  "aile_sayisi": 786,
+  "akut_enfeksiyon_kaydi": 0,
+  "referans_tarihi": "2026-12-14 (BUGUN)",
+  "hedefler": {
+    "kardiyovaskuler": {
+      "ad": "Kardiyovasküler olay",
+      "tanim": "Geçirilmiş miyokard enfarktüsü öyküsü (I25.2, I21, I22) — mevcut sentetik hastalık durumu. I25.2 'eski miyokard enfarktüsü' kodudur; gelecekteki kardiyovasküler olay insidansı DEĞİLDİR.",
+      "n": 10008,
+      "pozitif": 279,
+      "pozitif_orani": 0.02787769784172662,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_hipertansiyon",
+        "kendi_diyabet",
+        "kendi_hiperlipidemi",
+        "kendi_astim",
+        "kendi_hipotiroidi",
+        "kendi_kolon",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.9016786570743405,
+      "durum": "egitildi",
+      "kat_pozitif": [
+        56,
+        57,
+        57,
+        54,
+        55
+      ],
+      "aile_cakismasi": 0,
+      "metrikler": {
+        "xgboost": {
+          "recall": {
+            "ortalama": 0.8269379256221361,
+            "std": 0.07872044011218936
+          },
+          "precision": {
+            "ortalama": 0.05769896048830938,
+            "std": 0.003463416816492843
+          },
+          "accuracy": {
+            "ortalama": 0.6193096357630536,
+            "std": 0.019195354703198466
+          },
+          "roc_auc": {
+            "ortalama": 0.7980451912908828,
+            "std": 0.029833314174063687
+          }
+        },
+        "logistic_regression": {
+          "recall": {
+            "ortalama": 0.7945886180096706,
+            "std": 0.08172670248239686
+          },
+          "precision": {
+            "ortalama": 0.06378542099467396,
+            "std": 0.004964380145878339
+          },
+          "accuracy": {
+            "ortalama": 0.6695701948038304,
+            "std": 0.016178743697796785
+          },
+          "roc_auc": {
+            "ortalama": 0.8071329499612382,
+            "std": 0.030990692413021236
+          }
+        }
+      },
+      "esik": 0.023917077109217644,
+      "grup_paylari_ort": {
+        "G": 1.5,
+        "P": 97.0,
+        "C": 1.5,
+        "M": 0.0
+      }
+    },
+    "diyabet": {
+      "ad": "Tip 2 diyabet",
+      "tanim": "Tip 2 diyabet (E11) tanı kaydı OLAN ya da gizli_hastalik tablosunda teşhis edilmemiş diyabeti olan kişi (mevcut sentetik durum).",
+      "n": 10008,
+      "pozitif": 1638,
+      "pozitif_orani": 0.16366906474820145,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_hipertansiyon",
+        "kendi_hiperlipidemi",
+        "kendi_astim",
+        "kendi_hipotiroidi",
+        "kendi_kolon",
+        "kendi_kalp_krizi",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.7663868904876099,
+      "durum": "egitildi",
+      "kat_pozitif": [
+        328,
+        328,
+        327,
+        326,
+        329
+      ],
+      "aile_cakismasi": 0,
+      "metrikler": {
+        "xgboost": {
+          "recall": {
+            "ortalama": 0.8163463247580168,
+            "std": 0.03950093028582703
+          },
+          "precision": {
+            "ortalama": 0.35692996146356404,
+            "std": 0.015235647960397936
+          },
+          "accuracy": {
+            "ortalama": 0.7292353263479033,
+            "std": 0.011640245981233591
+          },
+          "roc_auc": {
+            "ortalama": 0.8400797617197506,
+            "std": 0.01682649740189698
+          }
+        },
+        "logistic_regression": {
+          "recall": {
+            "ortalama": 0.8004534163670108,
+            "std": 0.03232036669857254
+          },
+          "precision": {
+            "ortalama": 0.3471562357816971,
+            "std": 0.011768900736847065
+          },
+          "accuracy": {
+            "ortalama": 0.7209431073254327,
+            "std": 0.009677288037680667
+          },
+          "roc_auc": {
+            "ortalama": 0.832687798485302,
+            "std": 0.015394995403152914
+          }
+        }
+      },
+      "esik": 0.2045891433954239,
+      "grup_paylari_ort": {
+        "G": 4.6,
+        "P": 95.0,
+        "C": 0.4,
+        "M": 0.0
+      }
+    },
+    "kolon": {
+      "ad": "Kolorektal kanser",
+      "tanim": "Kolorektal kanser tanısı (C18–C20) — mevcut sentetik durum.",
+      "n": 10008,
+      "pozitif": 9,
+      "pozitif_orani": 0.0008992805755395684,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_hipertansiyon",
+        "kendi_diyabet",
+        "kendi_hiperlipidemi",
+        "kendi_astim",
+        "kendi_hipotiroidi",
+        "kendi_kalp_krizi",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.996802557953637,
+      "durum": "yetersiz_ornek",
+      "neden": "toplam 9 pozitif örnek var (en az 50 gerekir)"
+    },
+    "astim": {
+      "ad": "Astım",
+      "tanim": "Astım tanısı (J45) — mevcut sentetik durum.",
+      "n": 10008,
+      "pozitif": 700,
+      "pozitif_orani": 0.06994404476418865,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_hipertansiyon",
+        "kendi_diyabet",
+        "kendi_hiperlipidemi",
+        "kendi_hipotiroidi",
+        "kendi_kolon",
+        "kendi_kalp_krizi",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.7819744204636291,
+      "durum": "egitildi",
+      "kat_pozitif": [
+        139,
+        141,
+        141,
+        139,
+        140
+      ],
+      "aile_cakismasi": 0,
+      "metrikler": {
+        "xgboost": {
+          "recall": {
+            "ortalama": 0.80865488764004,
+            "std": 0.0414154680747019
+          },
+          "precision": {
+            "ortalama": 0.07327225361276836,
+            "std": 0.0017797198984809198
+          },
+          "accuracy": {
+            "ortalama": 0.2715785016544471,
+            "std": 0.0222612015399123
+          },
+          "roc_auc": {
+            "ortalama": 0.5712319845079523,
+            "std": 0.01452484366020015
+          }
+        },
+        "logistic_regression": {
+          "recall": {
+            "ortalama": 0.7941954764455913,
+            "std": 0.028292776677013028
+          },
+          "precision": {
+            "ortalama": 0.07780017904653004,
+            "std": 0.0030827740834578
+          },
+          "accuracy": {
+            "ortalama": 0.3268461772741277,
+            "std": 0.017708483086286808
+          },
+          "roc_auc": {
+            "ortalama": 0.5924394340859424,
+            "std": 0.018282891103784407
+          }
+        }
+      },
+      "esik": 0.046044353395700455,
+      "grup_paylari_ort": {
+        "G": 6.7,
+        "P": 91.7,
+        "C": 1.5,
+        "M": 0.0
+      }
+    },
+    "hipotiroidi": {
+      "ad": "Hipotiroidi",
+      "tanim": "Hipotiroidi tanısı (E03) — mevcut sentetik durum.",
+      "n": 10008,
+      "pozitif": 163,
+      "pozitif_orani": 0.016286970423661073,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_hipertansiyon",
+        "kendi_diyabet",
+        "kendi_hiperlipidemi",
+        "kendi_astim",
+        "kendi_kolon",
+        "kendi_kalp_krizi",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.9482414068745004,
+      "durum": "egitildi",
+      "kat_pozitif": [
+        32,
+        32,
+        32,
+        33,
+        34
+      ],
+      "aile_cakismasi": 0,
+      "metrikler": {
+        "xgboost": {
+          "recall": {
+            "ortalama": 0.8457887700534759,
+            "std": 0.08253381252752805
+          },
+          "precision": {
+            "ortalama": 0.027549247674086196,
+            "std": 0.0018808748138649705
+          },
+          "accuracy": {
+            "ortalama": 0.5117684026513478,
+            "std": 0.030132000719869188
+          },
+          "roc_auc": {
+            "ortalama": 0.7255312719176763,
+            "std": 0.03408979548538386
+          }
+        },
+        "logistic_regression": {
+          "recall": {
+            "ortalama": 0.8334893048128343,
+            "std": 0.06535271273502109
+          },
+          "precision": {
+            "ortalama": 0.028609786811530945,
+            "std": 0.0018193949519339748
+          },
+          "accuracy": {
+            "ortalama": 0.534683447344046,
+            "std": 0.04818622967668369
+          },
+          "roc_auc": {
+            "ortalama": 0.7256891200565041,
+            "std": 0.025201274529237268
+          }
+        }
+      },
+      "esik": 0.009643634781241417,
+      "grup_paylari_ort": {
+        "G": 0.2,
+        "P": 98.7,
+        "C": 1.0,
+        "M": 0.0
+      }
+    },
+    "hipertansiyon": {
+      "ad": "Hipertansiyon",
+      "tanim": "Hipertansiyon (I10) tanı kaydı OLAN ya da gizli_hastalik tablosunda teşhis edilmemiş hipertansiyonu olan kişi (mevcut sentetik durum). Hedefin kendi tanısı ve tansiyon tahlilleri girdi DEĞİLDİR.",
+      "n": 10008,
+      "pozitif": 2365,
+      "pozitif_orani": 0.2363109512390088,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_diyabet",
+        "kendi_hiperlipidemi",
+        "kendi_astim",
+        "kendi_hipotiroidi",
+        "kendi_kolon",
+        "kendi_kalp_krizi",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.6774580335731415,
+      "durum": "egitildi",
+      "kat_pozitif": [
+        475,
+        470,
+        475,
+        472,
+        473
+      ],
+      "aile_cakismasi": 0,
+      "metrikler": {
+        "xgboost": {
+          "recall": {
+            "ortalama": 0.8016561403294762,
+            "std": 0.022490766118332343
+          },
+          "precision": {
+            "ortalama": 0.4517970259512297,
+            "std": 0.00874057202133202
+          },
+          "accuracy": {
+            "ortalama": 0.723014117718219,
+            "std": 0.009295441550353363
+          },
+          "roc_auc": {
+            "ortalama": 0.8395104875729809,
+            "std": 0.003933755147372621
+          }
+        },
+        "logistic_regression": {
+          "recall": {
+            "ortalama": 0.8000120727736274,
+            "std": 0.0074239301761056566
+          },
+          "precision": {
+            "ortalama": 0.45139219801709807,
+            "std": 0.007923840496558896
+          },
+          "accuracy": {
+            "ortalama": 0.7228322115179235,
+            "std": 0.007620416576264464
+          },
+          "roc_auc": {
+            "ortalama": 0.8378631569831206,
+            "std": 0.004012646159477473
+          }
+        }
+      },
+      "esik": 0.2122838944196701,
+      "grup_paylari_ort": {
+        "G": 3.8,
+        "P": 95.6,
+        "C": 0.7,
+        "M": 0.0
+      }
+    },
+    "hiperlipidemi": {
+      "ad": "Hiperlipidemi",
+      "tanim": "Hiperlipidemi tanısı (E78) — mevcut sentetik durum.",
+      "n": 10008,
+      "pozitif": 1966,
+      "pozitif_orani": 0.19644284572342127,
+      "ozellikler": [
+        "g_skor",
+        "yas",
+        "erkek",
+        "bki",
+        "sigara",
+        "kendi_hipertansiyon",
+        "kendi_diyabet",
+        "kendi_astim",
+        "kendi_hipotiroidi",
+        "kendi_kolon",
+        "kendi_kalp_krizi",
+        "kendi_osteoporoz",
+        "p_skoru",
+        "c_skoru",
+        "m_skoru"
+      ],
+      "m_sabit": true,
+      "g_sifir_orani": 0.5857314148681055,
+      "durum": "egitildi",
+      "kat_pozitif": [
+        396,
+        393,
+        391,
+        390,
+        396
+      ],
+      "aile_cakismasi": 0,
+      "metrikler": {
+        "xgboost": {
+          "recall": {
+            "ortalama": 0.8173565159625564,
+            "std": 0.01715179828426864
+          },
+          "precision": {
+            "ortalama": 0.3002643694404677,
+            "std": 0.009131538324915625
+          },
+          "accuracy": {
+            "ortalama": 0.5897080073799694,
+            "std": 0.013004080686077798
+          },
+          "roc_auc": {
+            "ortalama": 0.7400194380772167,
+            "std": 0.0070223614399120594
+          }
+        },
+        "logistic_regression": {
+          "recall": {
+            "ortalama": 0.8021028570877267,
+            "std": 0.025853088140703393
+          },
+          "precision": {
+            "ortalama": 0.29622777085539964,
+            "std": 0.007797963504644552
+          },
+          "accuracy": {
+            "ortalama": 0.5867329195936085,
+            "std": 0.010183191378438556
+          },
+          "roc_auc": {
+            "ortalama": 0.7266485863293853,
+            "std": 0.00927248400697785
+          }
+        }
+      },
+      "esik": 0.2032790184020996,
+      "grup_paylari_ort": {
+        "G": 4.0,
+        "P": 95.1,
+        "C": 0.9,
+        "M": 0.0
+      }
+    }
+  }
+}

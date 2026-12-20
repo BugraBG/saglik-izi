@@ -14,11 +14,13 @@ Sabit tohum (seed) kullanılır: her çalıştırmada AYNI sahte insanlar çıka
 Gerçek kişi verisi KULLANILMAZ.
 """
 import math
+import os
 import random
 from datetime import date, timedelta
 
 from sqlalchemy import func, insert, select
 
+from app import gecmis_modeller  # noqa: F401  (geçmiş tabloları drop_all/create_all kapsamına girsin)
 from app.modeller import Alerji, GizliHastalik, Ilac, Kisi, Tahlil, Tani
 from app.veritabani import Base, SessionLocal, engine
 from veri.demo_kisiler import BUGUN, demo_kayitlari
@@ -287,7 +289,21 @@ def kalibrasyon_raporu(ozellik, hastaliklari, hedef, kisiler):
           f"obezite 15+ %{sum((k['bki'] or 0) >= 30 for k in yetiskin) / len(yetiskin) * 100:.1f} (TÜİK %21,8)")
 
 
+def _sifirlama_korumasi():
+    """drop_all TÜM tabloları siler. Yanlışlıkla ana/demo veritabanında çalışmasın diye yalnızca adı
+    '_dev' ile biten geliştirme veritabanında çalışır (ör. saglik_izi_dev). Ana veritabanını bilerek
+    sıfırlamak için ortam değişkeni: SAGLIK_IZI_SIFIRLA_ONAYI=evet"""
+    ad = engine.url.database or ""
+    if ad.endswith("_dev") or os.environ.get("SAGLIK_IZI_SIFIRLA_ONAYI") == "evet":
+        return
+    raise SystemExit(
+        f"DURDURULDU: '{ad}' veritabanı bir geliştirme veritabanı değil (adı _dev ile bitmiyor). "
+        "fabrika.py tüm tabloları siler; yalnızca saglik_izi_dev gibi ayrı bir veritabanında çalıştırın "
+        "(backend/.env içindeki DATABASE_URL'i değiştirin).")
+
+
 def calistir():
+    _sifirlama_korumasi()   # veri üretmeye başlamadan önce: yanlış veritabanında hiç çalışmasın
     u = Uretici()
     aile_no = 100  # demo aileler 1 ve 2
     while sum(not k["vefat"] for k in u.kisiler) < HEDEF_KISI:   # hedef: 10.000 YAŞAYAN kişi
@@ -314,6 +330,10 @@ def calistir():
         db.execute(insert(Alerji), d_alerji + alerjiler)
         db.execute(insert(Tahlil), demo_tahlilleri() + tahliller)
         db.execute(insert(GizliHastalik), gizli_satirlar)
+
+    with SessionLocal() as db:
+        from veri.gecmis_uret import tum_veri_yaz      # sağlık geçmişi (tanı tarihleri, ilaç dönemleri, geçmiş ölçümler...)
+        print("Sağlık geçmişi üretildi:", tum_veri_yaz(db))
 
     with SessionLocal() as db:
         say = lambda m: db.scalar(select(func.count()).select_from(m))

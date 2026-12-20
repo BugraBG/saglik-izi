@@ -290,8 +290,9 @@ def rapor_yaz(o: dict):
     S.append("- **Veri üreticisi etkisi:** etiketler veri üreticisinin bilinen kurallarıyla (yaş, cinsiyet, ebeveyn hastalığı, obezite, "
              "sigara, eşlik eden hastalıklar) üretildiğinden yüksek AUC, gerçek dünyada başarı anlamına gelmez.")
     S.append("- **Vücut sistemi eşlemesi** (`ml/yapilandirma.py` SISTEMLER, mock-data.js BILESEN_HASTALIK ile uyumlu): kalpDamar → "
-             "kardiyovasküler olay, solunum → astım, bağışıklık → hipotiroidi, sindirim → kolorektal kanser. Veri bir sistemi "
-             "desteklemiyorsa ML başarısı üretilmez (kolorektal kanser: kural tabanlı).")
+             "kardiyovasküler olay + hipertansiyon + hiperlipidemi (gösterim düzeyi en yüksek olan), solunum → astım, bağışıklık → "
+             "hipotiroidi, sindirim → kolorektal kanser. Tanısı kayıtlı hastalık sistem kutusunda en az Orta gösterilir "
+             "(`ml/tahmin.py` gosterim_duzeyi). Veri bir sistemi desteklemiyorsa ML başarısı üretilmez (kolorektal kanser: kural tabanlı).")
     S.append("- Tek bir sentetik kohort ve tek tohum kullanıldı; farklı tohumlarla tekrar edilmedi.")
     RAPOR.parent.mkdir(parents=True, exist_ok=True)
     RAPOR.write_text("\n".join(S) + "\n", encoding="utf-8")

@@ -308,3 +308,57 @@ def test_capability_statement_yazma_islemlerini_gercekten_desteklemiyoruz(istemc
     for tur in ("Condition", "MedicationStatement", "AllergyIntolerance", "Observation"):
         assert istemci.post(f"/mock/enabiz/fhir/{tur}", json={}, headers=baslik(bilet_hekim)).status_code in (404, 405)
         assert istemci.delete(f"/mock/enabiz/fhir/{tur}/1", headers=baslik(bilet_hekim)).status_code in (404, 405)
+
+
+# ------------------------------------------------------------------ #
+# R4 uyumu: ait-1, içerik türü, OperationOutcome
+# ------------------------------------------------------------------ #
+FHIR_KABUL = {"Accept": "application/fhir+json, application/json"}
+
+
+def test_alerji_clinical_status_ait1(istemci, bilet45):
+    a = fhir.alerji(Alerji(id=9, kisi_id="SNT-X", ad="Polen"))
+    assert a["clinicalStatus"] == {"coding": [{"system": fhir.ALERJI_KLINIK_URL, "code": "active"}]}
+    kaynaklar = _kaynaklar(_paket(istemci, bilet45, "AllergyIntolerance", "SNT-0045"))
+    assert kaynaklar
+    for r in kaynaklar:                                  # ait-1: entered-in-error değilse clinicalStatus zorunlu
+        if r["verificationStatus"]["coding"][0]["code"] != "entered-in-error":
+            assert r["clinicalStatus"]["coding"][0]["code"] in ("active", "inactive", "resolved")
+
+
+def test_fhir_kaynaklari_fhir_json_turunde_doner(istemci, bilet45):
+    for yol in ("/mock/enabiz/fhir/Patient/SNT-0045", "/mock/enabiz/fhir/Condition?patient=SNT-0045",
+                "/mock/enabiz/fhir/MedicationStatement?patient=SNT-0045",
+                "/mock/enabiz/fhir/AllergyIntolerance?patient=SNT-0045",
+                "/mock/enabiz/fhir/Observation?patient=SNT-0045", "/mock/edevlet/soyagaci?patient=SNT-0045"):
+        r = istemci.get(yol, headers=baslik(bilet45))
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/fhir+json"), yol
+
+
+def _sorun(r, durum, kod):
+    assert r.status_code == durum and r.headers["content-type"].startswith("application/fhir+json")
+    oo = r.json()
+    assert oo["resourceType"] == "OperationOutcome" and set(oo) == {"resourceType", "issue"}
+    assert oo["issue"][0]["severity"] == "error" and oo["issue"][0]["code"] == kod
+    return oo["issue"][0]["details"]["text"]
+
+
+def test_fhir_istemcisine_hata_operation_outcome_olarak_doner(istemci, bilet45):
+    assert _sorun(istemci.get("/mock/enabiz/fhir/Condition?patient=SNT-0045", headers=FHIR_KABUL), 401, "login")
+    baska = istemci.get("/mock/enabiz/fhir/Condition?patient=SNT-0082", headers={**FHIR_KABUL, **baslik(bilet45)})
+    assert _sorun(baska, 403, "forbidden")
+    assert _sorun(istemci.get("/mock/enabiz/fhir/Yok", headers=FHIR_KABUL), 404, "not-found")
+    eksik = _sorun(istemci.get("/mock/enabiz/fhir/Condition", headers={**FHIR_KABUL, **baslik(bilet45)}), 422, "invalid")
+    assert "patient" in eksik
+
+
+def test_fhir_istemeyen_istemci_eski_hata_bicimini_alir(istemci, bilet45):
+    r = istemci.get("/mock/enabiz/fhir/Condition?patient=SNT-0082", headers=baslik(bilet45))
+    assert r.status_code == 403 and isinstance(r.json()["detail"], str)
+    assert r.json()["detail"] == _sorun(istemci.get("/mock/enabiz/fhir/Condition?patient=SNT-0082",
+                                                    headers={**FHIR_KABUL, **baslik(bilet45)}), 403, "forbidden")
+
+
+def test_islem_sonucu_bos_metinde_varsayilan_aciklama():
+    oo = fhir.islem_sonucu(500, None)
+    assert oo["issue"][0]["code"] == "processing" and oo["issue"][0]["details"]["text"]

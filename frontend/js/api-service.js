@@ -30,12 +30,15 @@
     location.replace((rol === 'hekim' ? 'hekim-giris.html' : 'index.html') + '?oturum=bitti');
   }
 
-  /** Sunucu hatasını, sunucunun Türkçe açıklamasıyla (detail) ve durum koduyla birlikte fırlatır.
+  /** Sunucu hatasını, sunucunun Türkçe açıklamasıyla ve durum koduyla birlikte fırlatır. Açıklama `detail` alanında ya da
+   *  FHIR uçlarında OperationOutcome'un issue[0].details.text alanında gelir.
    *  401 yalnızca bilet GÖNDERİLDİYSE "oturum bitti" sayılır (giriş ekranındaki yanlış parola da 401 döner). */
   async function hataFirlat(yol, yanit, biletliydi) {
     const veri = await yanit.json().catch(() => ({}));
     if (yanit.status === 401 && biletliydi) oturumBitti();
-    const hata = new Error(veri.detail || `${yol} → HTTP ${yanit.status}`);
+    const sorun = veri.resourceType === 'OperationOutcome' && Array.isArray(veri.issue) ? veri.issue[0] : null;
+    const aciklama = veri.detail || (sorun && ((sorun.details && sorun.details.text) || sorun.diagnostics));
+    const hata = new Error(aciklama || `${yol} → HTTP ${yanit.status}`);
     hata.durum = yanit.status;
     throw hata;
   }

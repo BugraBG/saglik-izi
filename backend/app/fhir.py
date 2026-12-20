@@ -66,6 +66,7 @@ KAYIT_KURUMU_URL = "https://saglikizi.demo/kayit-kurumu"
 DONEM_SAYISI_URL = "https://saglikizi.demo/ilac-donem-sayisi"
 DONEM_URL = "https://saglikizi.demo/ilac-kullanim-donemi"
 ALERJI_KANIT_URL = "https://saglikizi.demo/alerji-dogrulama-kaniti"
+ALERJI_KLINIK_URL = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical"
 
 
 def dogrulama_kodu(t: Tani, kayit: TaniKaydi | None = None) -> str:
@@ -198,10 +199,13 @@ def alerji_dogrulama_kodu(kayit: AlerjiKaydi | None) -> str:
 
 
 def alerji(a: Alerji, kayit: AlerjiKaydi | None = None) -> dict:
+    """clinicalStatus her zaman 'active': alerji tablosunda geçmişe dönük durum yok, kayıtlı alerji güncel sayılır.
+    R4 ait-1: verificationStatus 'entered-in-error' değilse clinicalStatus bulunmak ZORUNDADIR."""
     kod = alerji_dogrulama_kodu(kayit)
     kaynak = {
         "resourceType": "AllergyIntolerance",
         "id": f"alerji-{a.id}",
+        "clinicalStatus": {"coding": [{"system": ALERJI_KLINIK_URL, "code": "active"}]},
         "verificationStatus": {"coding": [{
             "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
             "code": kod}]},
@@ -313,3 +317,17 @@ def yetenek_bildirimi(taban_url: str, surum: str) -> dict:
             "resource": kaynaklar,
         }],
     }
+
+
+# R4 IssueType (http://hl7.org/fhir/issue-type) karşılıkları; listede olmayan durumlar 'processing'
+SORUN_TURLERI = {400: "invalid", 401: "login", 403: "forbidden", 404: "not-found", 405: "not-supported",
+                 422: "invalid", 429: "throttled", 503: "transient"}
+
+
+def islem_sonucu(durum: int, metin) -> dict:
+    """OperationOutcome: FHIR uçlarının hata gövdesi (R4 http.html, hata durumunda SHOULD). issue.severity ve issue.code
+    zorunludur; Türkçe açıklama issue.details.text'te taşınır."""
+    if not isinstance(metin, str) or not metin.strip():
+        metin = "İstek işlenemedi."
+    return {"resourceType": "OperationOutcome",
+            "issue": [{"severity": "error", "code": SORUN_TURLERI.get(durum, "processing"), "details": {"text": metin}}]}

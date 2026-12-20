@@ -15,13 +15,14 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import denetim, fhir, gecmis_api, gecmis_modeller, kimlik
 from .akrabalik import derece
@@ -86,21 +87,45 @@ async def guvenlik_basliklari(request: Request, call_next):
     return yanit
 
 
+FHIR_JSON = "application/fhir+json"
+FHIR_TABANI = "/mock/enabiz/fhir"
+
+
+class FhirYaniti(JSONResponse):
+    """FHIR kaynağı taşıyan yanıt: R4 http.html'e göre JSON için doğru tür application/fhir+json."""
+    media_type = FHIR_JSON
+
+
+def _fhir_istiyor(request: Request) -> bool:
+    """FHIR tabanına gelen ve FHIR biçimi isteyen (Accept: application/fhir+json) istek. Böyle bir istemciye hata
+    OperationOutcome olarak döner; diğerleri {"detail": ...} biçimini almaya devam eder."""
+    return request.url.path.startswith(FHIR_TABANI) and FHIR_JSON in request.headers.get("accept", "")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_hatasi(request: Request, hata: StarletteHTTPException):
+    if _fhir_istiyor(request):
+        return FhirYaniti(fhir.islem_sonucu(hata.status_code, hata.detail), status_code=hata.status_code,
+                          headers=getattr(hata, "headers", None))
+    return await http_exception_handler(request, hata)
+
+
 @app.exception_handler(RequestValidationError)
 async def dogrulama_hatasi(request: Request, hata: RequestValidationError):
-    """Yalnızca hasta-ara için: 422 yanıtı gönderilen değeri (T.C.) YANSITMAZ — FastAPI'nin varsayılan hata gövdesi `input`
-    alanında girdiyi geri yazar. Diğer uçların mevcut 422 biçimi değişmez."""
+    """Hasta-ara: 422 yanıtı gönderilen değeri (T.C.) YANSITMAZ — FastAPI'nin varsayılan hata gövdesi `input` alanında
+    girdiyi geri yazar. FHIR istemcisine yalnızca parametre adlarını söyleyen OperationOutcome döner. Diğer uçların 422
+    biçimi değişmez."""
     if request.url.path == HASTA_ARA_YOLU:
         return JSONResponse(status_code=422, content={"detail": 'Geçersiz istek: gövde {"tc": "<11 haneli numara>"} biçiminde olmalı.'})
+    if _fhir_istiyor(request):
+        alanlar = sorted({str(h["loc"][-1]) for h in hata.errors() if h.get("loc")})
+        metin = "Eksik ya da geçersiz parametre: " + (", ".join(alanlar) or "bilinmiyor")
+        return FhirYaniti(fhir.islem_sonucu(422, metin), status_code=422)
     return await request_validation_exception_handler(request, hata)
 
 
 app.include_router(kimlik.router)   # giriş: simüle e-Devlet OAuth + demo hekim
 app.include_router(gecmis_api.router)   # sağlık geçmişi, tedavi analizi, aile karşılaştırması, karar destek özeti
-
-FHIR_JSON = "application/fhir+json"
-FHIR_TABANI = "/mock/enabiz/fhir"
-
 
 def _paket(request: Request, kaynaklar: list[dict]) -> dict:
     """Bundle'ı bu isteğin taban adresi ve self bağlantısıyla kurar (fullUrl, link)."""
@@ -119,14 +144,14 @@ def saglik_kontrolu():
 # Simüle e-Nabız (FHIR R4)
 # Kural: kişinin kendisi görür; hekim yalnızca aktif SENTETİK tedavi ilişkisi varsa görür (yoksa 403, iliski_yok); hasta engeli ilişkiye üstündür.
 # ------------------------------------------------------------------ #
-@app.get("/mock/enabiz/fhir/metadata")
+@app.get("/mock/enabiz/fhir/metadata", response_class=FhirYaniti)
 def yetenek_bildirimi(request: Request):
     """CapabilityStatement: hangi FHIR işlemlerinin (gerçekten) sunulduğunu bildirir. Bilet istemez; hasta verisi içermez."""
     taban = str(request.base_url).rstrip("/") + FHIR_TABANI
-    return JSONResponse(fhir.yetenek_bildirimi(taban, app.version), media_type=FHIR_JSON)
+    return fhir.yetenek_bildirimi(taban, app.version)
 
 
-@app.get("/mock/enabiz/fhir/Patient/{hasta_id}")
+@app.get("/mock/enabiz/fhir/Patient/{hasta_id}", response_class=FhirYaniti)
 def hasta_getir(hasta_id: str, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
     veri_yetkisi(db, hasta_id, k, "fhir_hasta")
     kisi = _hasta_bul(db, hasta_id, k, "fhir_hasta")
@@ -138,7 +163,7 @@ def hasta_getir(hasta_id: str, db: Session = Depends(oturum_al), k: Kimlik | Non
     return fhir.hasta(kisi)
 
 
-@app.get("/mock/enabiz/fhir/Condition")
+@app.get("/mock/enabiz/fhir/Condition", response_class=FhirYaniti)
 def tanilar(patient: str, request: Request, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
     veri_yetkisi(db, patient, k, "fhir_condition")
     denetim.hekim_islemi(db, k, patient, "fhir_condition")
@@ -147,7 +172,7 @@ def tanilar(patient: str, request: Request, db: Session = Depends(oturum_al), k:
     return _paket(request, [fhir.tani(t, kayit) for t, kayit in satirlar])
 
 
-@app.get("/mock/enabiz/fhir/MedicationStatement")
+@app.get("/mock/enabiz/fhir/MedicationStatement", response_class=FhirYaniti)
 def ilaclar(patient: str, request: Request, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
     veri_yetkisi(db, patient, k, "fhir_ilac")
     denetim.hekim_islemi(db, k, patient, "fhir_ilac")
@@ -164,7 +189,7 @@ def ilaclar(patient: str, request: Request, db: Session = Depends(oturum_al), k:
     return _paket(request, kaynaklar)
 
 
-@app.get("/mock/enabiz/fhir/AllergyIntolerance")
+@app.get("/mock/enabiz/fhir/AllergyIntolerance", response_class=FhirYaniti)
 def alerjiler(patient: str, request: Request, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
     veri_yetkisi(db, patient, k, "fhir_alerji")
     denetim.hekim_islemi(db, k, patient, "fhir_alerji")
@@ -173,7 +198,7 @@ def alerjiler(patient: str, request: Request, db: Session = Depends(oturum_al), 
     return _paket(request, [fhir.alerji(a, kayit) for a, kayit in satirlar])
 
 
-@app.get("/mock/enabiz/fhir/Observation")
+@app.get("/mock/enabiz/fhir/Observation", response_class=FhirYaniti)
 def tahliller(patient: str, request: Request, code: str | None = None, db: Session = Depends(oturum_al),
               k: Kimlik | None = Depends(kimlik_al)):
     """Tahlil sonuçları, eskiden yeniye. code: LOINC kodu ya da kısa kod (ör. 4548-4 veya hba1c)."""
@@ -191,7 +216,7 @@ def tahliller(patient: str, request: Request, code: str | None = None, db: Sessi
 # ------------------------------------------------------------------ #
 # Simüle e-Devlet soy ağacı
 # ------------------------------------------------------------------ #
-@app.get("/mock/edevlet/soyagaci")
+@app.get("/mock/edevlet/soyagaci", response_class=FhirYaniti)
 def soyagaci(patient: str, request: Request, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
     veri_yetkisi(db, patient, k, "soyagaci")
     denetim.hekim_islemi(db, k, patient, "soyagaci")

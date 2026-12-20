@@ -260,7 +260,10 @@
   const SADE_TARAMA = {
     'HbA1c testi': 'Şeker testi (son 3 ayın ortalaması)',
     'Kolonoskopi': 'Kalın bağırsak kontrolü (kolonoskopi)',
-    'Servikal kanser taraması': 'Rahim ağzı kanseri taraması'
+    'Servikal kanser taraması': 'Rahim ağzı kanseri taraması',
+    'Gaitada gizli kan testi': 'Dışkıda gizli kan testi (kalın bağırsak taraması)',
+    'Kemik yoğunluğu ölçümü': 'Kemik erimesi taraması (kemik yoğunluğu ölçümü)',
+    'Pnömokok aşısı': 'Zatürre (pnömokok) aşısı'
   };
   const SADE_ILAC_TURU = {
     ibuprofen: 'Ağrı kesici ve ateş düşürücü', naproksen: 'Ağrı kesici', parasetamol: 'Ağrı kesici ve ateş düşürücü',

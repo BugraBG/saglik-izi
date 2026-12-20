@@ -325,32 +325,76 @@ def tahlil_uyarilari(durumlar: dict, tanilar) -> list[dict]:
 
 
 # ------------------------------------------------------------------ #
-# Kişisel tarama takvimi (doğrulanmamış prototip varsayımları)
+# Kişisel tarama takvimi
 # ------------------------------------------------------------------ #
+# Aralıklar ve yaş sınırları kaynaklıdır (docs/karar-destek-kurallari.md); kişiye uyarlama (planlama ayı, BKİ ve
+# menopoz yerine yaş vekili) doğrulanmamış prototip varsayımıdır. Belirtisiz erişkinde rutin TSH hatırlatıcısı YOKTUR
+# (USPSTF: kanıt yetersiz, I).
 # kapsam: hepsi sağlanmalı. tetikleyici: tanımlıysa en az biri sağlanmalı.
-# takvim: {"ay_ofseti": n} (referanstan n ay sonra) ya da {"sezon_aylari": [..]} (sezon içindeyse bu ay, değilse sonraki sezon başı)
+# takvim: {"ay_ofseti": n} (kayıt yoksa referanstan n ay sonra planlanır) ya da {"sezon_aylari": [..]}.
+# olcum: son tarihi "son tarama" sayılan tahliller; aralik_ay ile bir sonraki tarih buradan hesaplanır.
+KAYNAK_KANSER = "Sağlık Bakanlığı ulusal kanser tarama programı"
 TARAMA_KURALLARI = [
     {"ad": "Grip aşısı", "kapsam": {"yas_en_az": 18},
      "tetikleyici": {"yas_en_az": 65, "tani_herhangi": ["astim", "diyabet", "kalp_krizi", "hipertansiyon"]},
-     "takvim": {"sezon_aylari": [10, 11, 12]}, "gerekce": "Yaş veya kronik hastalık"},
+     "takvim": {"sezon_aylari": [10, 11, 12, 1, 2, 3]}, "gerekce": "65 yaş ve üstü ya da kronik hastalık",
+     "aralik": "her yıl; Ekim–Kasım önerilir, yapılmadıysa Mart sonuna kadar", "kaynak": "Sağlık Bakanlığı (grip.saglik.gov.tr)"},
+    {"ad": "Pnömokok aşısı", "kapsam": {"yas_en_az": 18},
+     "tetikleyici": {"yas_en_az": 65, "tani_herhangi": ["diyabet", "kalp_krizi", "astim"]},
+     "takvim": {"ay_ofseti": 1}, "gerekce": "65 yaş ve üstü ya da kronik hastalık (diyabet, kalp, akciğer); aşı kaydı tutulmadığından "
+                                            "daha önce yapılıp yapılmadığı bilinmiyor",
+     "aralik": "aşı türüne göre tek ya da iki doz", "kaynak": "Klimik erişkin bağışıklama önerileri"},
     {"ad": "Kardiyoloji kontrolü", "kapsam": {"yas_en_az": 18},
      "tetikleyici": {"risk_en_az": {"kardiyovaskuler": 30}, "tani_herhangi": ["kalp_krizi"]},
-     "takvim": {"ay_ofseti": 1}, "gerekce": "Yüksek kardiyovasküler risk göstergesi veya kalp krizi öyküsü"},
-    {"ad": "HbA1c testi", "kapsam": {"yas_en_az": 35, "tani_yok": ["diyabet"]},
-     "tetikleyici": {"yas_en_az": 45, "risk_en_az": {"diyabet": 30}, "bki_en_az": 30},
-     "takvim": {"ay_ofseti": 3}, "gerekce": "Yaş, diyabet risk göstergesi veya obezite"},
-    {"ad": "Kolonoskopi", "kapsam": {"yas_en_az": 40},
+     "takvim": {"ay_ofseti": 1}, "gerekce": "Yüksek kardiyovasküler risk göstergesi veya kalp krizi öyküsü",
+     "aralik": "hekimin belirlediği aralıkta", "kaynak": "Prototip kuralı (model risk göstergesi)"},
+    {"ad": "Tansiyon ölçümü", "kapsam": {"yas_en_az": 18, "tani_yok": ["hipertansiyon"]},
+     "takvim": {"ay_ofseti": 2}, "olcum": ["sbp", "dbp"], "aralik_kurali": "tansiyon",
+     "gerekce": "40 yaş altında ve tansiyon yükselmemişse 3 yılda bir; 40 yaş ve üstünde ya da son ölçüm 120/70 ve üstündeyse yılda bir",
+     "kaynak": "ESC 2024 hipertansiyon kılavuzu"},
+    {"ad": "HbA1c testi", "kapsam": {"yas_en_az": 18, "tani_yok": ["diyabet"]},
+     "tetikleyici": {"yas_en_az": 35, "risk_en_az": {"diyabet": 30},
+                     "kilo_ve_risk": {"bki_en_az": 25, "tani_herhangi": ["hipertansiyon", "hiperlipidemi", "kalp_krizi"],
+                                      "aile_oykusu_herhangi": ["diyabet"]}},
+     "takvim": {"ay_ofseti": 3}, "olcum": ["hba1c", "glukoz"], "aralik_kurali": "prediyabet",
+     "gerekce": "35 yaş ve üstü ya da fazla kilo (BKİ ≥25) ile ek risk etkeni; sonuç normalse 3 yılda bir, prediyabette yılda bir",
+     "kaynak": "ADA 2026 bakım standartları; TEMD 2026 (prediyabet HbA1c %5,7–6,4)"},
+    {"ad": "Gaitada gizli kan testi", "kapsam": {"yas_en_az": 50, "yas_en_cok": 70, "tani_yok": ["kolon"]},
+     "takvim": {"ay_ofseti": 6}, "aralik_ay": 24, "gerekce": "50–70 yaş, 2 yılda bir", "kaynak": KAYNAK_KANSER},
+    {"ad": "Kolonoskopi", "kapsam": {"yas_en_az": 40, "yas_en_cok": 70},
      "tetikleyici": {"yas_en_az": 50, "aile_oykusu_herhangi": ["kolon"]},
-     "takvim": {"ay_ofseti": 6}, "gerekce": "Yaş veya onaylı akrabada kolorektal kanser öyküsü"},
+     "takvim": {"ay_ofseti": 6}, "aralik_ay": 120,
+     "gerekce": "50–70 yaş, 10 yılda bir; onaylı akrabada kolorektal kanser öyküsü varsa 40 yaşından (akrabanın tanı yaşı "
+                "kayıtlı olmadığından '10 yıl önce' kuralı uygulanamıyor)", "kaynak": KAYNAK_KANSER},
     {"ad": "Servikal kanser taraması", "kapsam": {"cinsiyet": "female", "yas_en_az": 30, "yas_en_cok": 65},
-     "takvim": {"ay_ofseti": 4}, "gerekce": "Yaş ve cinsiyet"},
+     "takvim": {"ay_ofseti": 4}, "aralik_ay": 60, "gerekce": "30–65 yaş kadın, 5 yılda bir HPV testi", "kaynak": KAYNAK_KANSER},
     {"ad": "Mamografi", "kapsam": {"cinsiyet": "female", "yas_en_az": 40, "yas_en_cok": 69},
-     "takvim": {"ay_ofseti": 5}, "gerekce": "Yaş ve cinsiyet"},
+     "takvim": {"ay_ofseti": 5}, "aralik_ay": 24, "gerekce": "40–69 yaş kadın, 2 yılda bir", "kaynak": KAYNAK_KANSER},
+    {"ad": "Kemik yoğunluğu ölçümü", "kapsam": {"tani_yok": ["osteoporoz"]},
+     "tetikleyici": {"kadin_yas_en_az": 65, "erkek_yas_en_az": 70, "risk_etkeniyle_yas_en_az": 50},
+     "takvim": {"ay_ofseti": 8}, "aralik_ay": 24,
+     "gerekce": "65 yaş ve üstü kadın, 70 yaş ve üstü erkek; 50 yaşından itibaren sigara ya da düşük kilo (BKİ <20) varsa",
+     "kaynak": "TEMD osteoporoz kılavuzu"},
     {"ad": "D vitamini kontrol testi", "kapsam": {}, "tetikleyici": {"icd_oneki_herhangi": ["E55"]},
-     "takvim": {"ay_ofseti": 2}, "gerekce": "D vitamini eksikliği tanısı"},
+     "takvim": {"ay_ofseti": 2}, "gerekce": "D vitamini eksikliği tanısı", "aralik": "hekimin belirlediği aralıkta",
+     "kaynak": "Prototip kuralı"},
     {"ad": "Yıllık genel kontrol", "kapsam": {"yas_en_az": 18},
-     "takvim": {"ay_ofseti": 9}, "gerekce": "Yaş"},
+     "takvim": {"ay_ofseti": 9}, "aralik_ay": 12, "gerekce": "Yaş", "kaynak": "Prototip kuralı"},
 ]
+ARALIK_METNI = {12: "yılda bir", 24: "2 yılda bir", 36: "3 yılda bir", 60: "5 yılda bir", 120: "10 yılda bir"}
+
+
+def _aralik_ay(kural, yas, tahliller) -> int | None:
+    """Kişiye göre aralık: tansiyonda ESC 2024, HbA1c'de ADA 2026 (prediyabette yılda bir)."""
+    if kural.get("aralik_kurali") == "tansiyon":
+        sbp, dbp = tahliller.get("sbp"), tahliller.get("dbp")
+        yukselmis = bool((sbp and sbp["son"] >= 120) or (dbp and dbp["son"] >= 70))
+        return 12 if yas >= 40 or yukselmis else 36
+    if kural.get("aralik_kurali") == "prediyabet":
+        a1c, aks = tahliller.get("hba1c"), tahliller.get("glukoz")
+        prediyabet = bool((a1c and 5.7 <= a1c["son"] <= 6.4) or (aks and 100 <= aks["son"] <= 125))
+        return 12 if prediyabet else 36
+    return kural.get("aralik_ay")
 
 
 def _ay_ekle(referans: date, n: int) -> str:
@@ -359,8 +403,12 @@ def _ay_ekle(referans: date, n: int) -> str:
 
 
 def tarama_takvimi(yas: int, cinsiyet: str, tanilar, icd_kodlari, bki, aile_hastaliklari, riskler: dict,
-                   referans: date) -> list[dict]:
-    """riskler: {hedef: risk yüzdesi}. aile_hastaliklari: YALNIZCA çift taraflı onaylı akrabaların hastalık adları."""
+                   referans: date, *, tahliller=None, sigara=None) -> list[dict]:
+    """riskler: {hedef: risk yüzdesi}. aile_hastaliklari: YALNIZCA çift taraflı onaylı akrabaların hastalık adları.
+    tahliller: tahlil_degerlendir() çıktısı; verilirse HbA1c ve tansiyonun bir sonraki tarihi son ölçümden hesaplanır.
+    Dönüş öğesi: {ad, tarih (YYYY-AA), gerekce, aralik, kaynak, durum, son_olcum, etiket}; durum: planli (son ölçüm +
+    aralık), zamani_geldi (aralık dolmuş: bu ay) ya da kayit_yok (planlama ayı)."""
+    tahliller = tahliller or {}
     sonuc = []
     for k in TARAMA_KURALLARI:
         kap = k["kapsam"]
@@ -372,26 +420,40 @@ def tarama_takvimi(yas: int, cinsiyet: str, tanilar, icd_kodlari, bki, aile_hast
             continue
         t = k.get("tetikleyici")
         if t:
+            kr = t.get("kilo_ve_risk", {})
+            risk_etkeni = bool(sigara) or (bki is not None and bki < 20)
             kosullar = [
                 "yas_en_az" in t and yas >= t["yas_en_az"],
+                "kadin_yas_en_az" in t and cinsiyet == "female" and yas >= t["kadin_yas_en_az"],
+                "erkek_yas_en_az" in t and cinsiyet == "male" and yas >= t["erkek_yas_en_az"],
+                "risk_etkeniyle_yas_en_az" in t and yas >= t["risk_etkeniyle_yas_en_az"] and risk_etkeni,
                 "tani_herhangi" in t and any(h in tanilar for h in t["tani_herhangi"]),
                 "icd_oneki_herhangi" in t and any(_on_ek(c, *t["icd_oneki_herhangi"]) for c in icd_kodlari),
                 "aile_oykusu_herhangi" in t and any(h in aile_hastaliklari for h in t["aile_oykusu_herhangi"]),
                 "bki_en_az" in t and bki is not None and bki >= t["bki_en_az"],
                 "risk_en_az" in t and any(riskler.get(h, 0) >= e for h, e in t["risk_en_az"].items()),
+                bool(kr) and bki is not None and bki >= kr["bki_en_az"]
+                and (any(h in tanilar for h in kr.get("tani_herhangi", []))
+                     or any(h in aile_hastaliklari for h in kr.get("aile_oykusu_herhangi", []))),
             ]
             if not any(kosullar):
                 continue
+        aralik_ay = _aralik_ay(k, yas, tahliller)
+        olcumler = [tahliller[o]["tarih"] for o in k.get("olcum", []) if o in tahliller]
+        son_olcum = max(olcumler) if olcumler else None
         tk = k["takvim"]
         if "sezon_aylari" in tk:
-            if referans.month in tk["sezon_aylari"]:
-                tarih = _ay_ekle(referans, 0)
-            else:
-                ofset = (tk["sezon_aylari"][0] - referans.month) % 12
-                tarih = _ay_ekle(referans, ofset)
+            durum = "planli"
+            ofset = 0 if referans.month in tk["sezon_aylari"] else (tk["sezon_aylari"][0] - referans.month) % 12
+            tarih = _ay_ekle(referans, ofset)
+        elif son_olcum and aralik_ay:
+            vade = _ay_ekle(date.fromisoformat(son_olcum), aralik_ay)
+            durum, tarih = ("planli", vade) if vade > _ay_ekle(referans, 0) else ("zamani_geldi", _ay_ekle(referans, 0))
         else:
-            tarih = _ay_ekle(referans, tk["ay_ofseti"])
-        sonuc.append({"ad": k["ad"], "tarih": tarih, "gerekce": k["gerekce"], "etiket": cfg.VARSAYIM_ETIKETI})
+            durum, tarih = "kayit_yok", _ay_ekle(referans, tk["ay_ofseti"])
+        sonuc.append({"ad": k["ad"], "tarih": tarih, "gerekce": k["gerekce"],
+                      "aralik": k.get("aralik") or ARALIK_METNI.get(aralik_ay, f"{aralik_ay} ayda bir"),
+                      "kaynak": k["kaynak"], "durum": durum, "son_olcum": son_olcum, "etiket": cfg.VARSAYIM_ETIKETI})
     return sorted(sonuc, key=lambda x: (x["tarih"], x["ad"]))
 
 

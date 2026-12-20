@@ -382,7 +382,7 @@ def analiz_et(db, kisi_id: str, ek_ilaclar=(), referans: date = BUGUN) -> dict:
     aile_hastaliklari = set().union(*(h for _, h in girdi.akrabalar)) if girdi.akrabalar else set()
     taramalar = kd.tarama_takvimi(
         girdi.yas, cinsiyet, girdi.tanilar, girdi.icd_kodlari, girdi.bki, aile_hastaliklari,
-        {h: r["risk_ondalik"] for h, r in hastalik_riskleri.items()}, referans)
+        {h: r["risk_ondalik"] for h, r in hastalik_riskleri.items()}, referans, tahliller=tahlil_durumlari, sigara=girdi.sigara)
 
     tahlil_notlari = []
     if "k" in tahlil_durumlari and tahlil_durumlari["k"]["durum"] == "yuksek":

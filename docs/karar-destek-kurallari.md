@@ -29,3 +29,22 @@ Kod: `ml/karar_destek.py` (backend, canlı mod) ve `frontend/js/mock-data.js` (�
 İlaç grupları ad desenleriyle bulunur (`ILAC_GRUPLARI`): `-pril` ACEi, `-sartan` ARB, tiyazid/furosemid/torasemid/indapamid/klortalidon diüretik, spironolakton potasyum tutucu, asetilsalisilik asit/aspirin ASA, metformin. Kombinasyon tabletler (ör. valsartan + hidroklorotiyazid) tek gruba düşer; bu bir sınırlılıktır.
 
 Çevrimdışı demo (`mock-data.js`) eGFR hesaplamaz; ARB, üçlü kombinasyon ve spironolakton + NSAİİ kurallarını backend ile aynı metinle uygular (`frontend/tests/ilac_uyari_testi.js`).
+
+## Tarama takvimi
+
+Kod: `tarama_takvimi()`. Yaş sınırları ve aralıklar kaynaklıdır; kişiye uyarlama (kayıt yoksa planlama ayı, BKİ eşikleri, menopoz yerine 50 yaş) doğrulanmamış prototip varsayımıdır ve her öğede `etiket` ile belirtilir. Aşı ve kanser taraması kayıtları veritabanında tutulmadığından bu öğelerde son tarih bilinmez (`kayit_yok`); HbA1c/açlık şekeri ve tansiyonda son ölçüm tarihi kullanılır.
+
+| Öğe | Kimler | Aralık | Kaynak |
+|---|---|---|---|
+| Tansiyon ölçümü | 18+, hipertansiyon tanısı yok | 40 yaş altı ve son ölçüm <120/70: 3 yılda bir; 40+ ya da ≥120/70: yılda bir | ESC 2024 hipertansiyon kılavuzu |
+| HbA1c testi | 35+; ya da BKİ ≥25 + hipertansiyon/hiperlipidemi/kalp krizi tanısı ya da onaylı akrabada diyabet; diyabet tanısı yok | Normalse 3 yılda bir; prediyabette (HbA1c %5,7–6,4 ya da açlık şekeri 100–125 mg/dL) yılda bir | ADA 2026 bakım standartları; TEMD 2026 |
+| Mamografi | Kadın 40–69 | 2 yılda bir | Sağlık Bakanlığı ulusal kanser tarama programı |
+| Servikal kanser taraması | Kadın 30–65 | 5 yılda bir (HPV testi) | Aynı program |
+| Gaitada gizli kan testi | 50–70, kolorektal kanser tanısı yok | 2 yılda bir | Aynı program |
+| Kolonoskopi | 50–70; onaylı akrabada kolorektal kanser varsa 40'tan | 10 yılda bir | Aynı program. "Akrabanın tanı yaşından 10 yıl önce" kuralı, tanı yaşı kayıtlı olmadığından uygulanamıyor |
+| Kemik yoğunluğu ölçümü | Kadın 65+, erkek 70+; 50+ ve sigara ya da BKİ <20; osteoporoz tanısı yok | 2 yılda bir (tedavisiz) | TEMD osteoporoz kılavuzu. 65 yaş altı kadında "menopoz sonrası" yerine 50 yaş, "düşük kilo" için BKİ <20 prototip eşiğidir |
+| Grip aşısı | 65+ ya da kronik hastalık | Her yıl; Ekim–Kasım, yapılmadıysa Mart sonuna kadar | Sağlık Bakanlığı (grip.saglik.gov.tr) |
+| Pnömokok aşısı | 65+ ya da diyabet, kalp krizi öyküsü, astım | Aşı türüne göre tek ya da iki doz | Klimik erişkin bağışıklama önerileri |
+| Kardiyoloji kontrolü, D vitamini kontrol testi, Yıllık genel kontrol | (değişmedi) | | Prototip kuralları |
+
+**Bilerek eklenmeyen:** belirtisiz erişkinde rutin TSH taraması (USPSTF: kanıt yetersiz, I). HbA1c tetikleyicisindeki "ailede diyabet" yalnızca onaylı akrabalara bakar ve ADA'nın "birinci derece" koşulunu ayırt etmez.

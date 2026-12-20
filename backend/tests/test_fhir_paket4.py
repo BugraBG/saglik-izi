@@ -305,7 +305,7 @@ def test_capability_statement_yalnizca_sunulanlari_bildirir(istemci):
 
 
 def test_capability_statement_yazma_islemlerini_gercekten_desteklemiyoruz(istemci, bilet_hekim):
-    for tur in ("Condition", "MedicationStatement", "AllergyIntolerance", "Observation"):
+    for tur in ("Condition", "MedicationStatement", "AllergyIntolerance", "Observation", "RiskAssessment"):
         assert istemci.post(f"/mock/enabiz/fhir/{tur}", json={}, headers=baslik(bilet_hekim)).status_code in (404, 405)
         assert istemci.delete(f"/mock/enabiz/fhir/{tur}/1", headers=baslik(bilet_hekim)).status_code in (404, 405)
 
@@ -330,7 +330,8 @@ def test_fhir_kaynaklari_fhir_json_turunde_doner(istemci, bilet45):
     for yol in ("/mock/enabiz/fhir/Patient/SNT-0045", "/mock/enabiz/fhir/Condition?patient=SNT-0045",
                 "/mock/enabiz/fhir/MedicationStatement?patient=SNT-0045",
                 "/mock/enabiz/fhir/AllergyIntolerance?patient=SNT-0045",
-                "/mock/enabiz/fhir/Observation?patient=SNT-0045", "/mock/edevlet/soyagaci?patient=SNT-0045"):
+                "/mock/enabiz/fhir/Observation?patient=SNT-0045", "/mock/enabiz/fhir/RiskAssessment?patient=SNT-0045",
+                "/mock/edevlet/soyagaci?patient=SNT-0045"):
         r = istemci.get(yol, headers=baslik(bilet45))
         assert r.status_code == 200 and r.headers["content-type"].startswith("application/fhir+json"), yol
 
@@ -362,3 +363,49 @@ def test_fhir_istemeyen_istemci_eski_hata_bicimini_alir(istemci, bilet45):
 def test_islem_sonucu_bos_metinde_varsayilan_aciklama():
     oo = fhir.islem_sonucu(500, None)
     assert oo["issue"][0]["code"] == "processing" and oo["issue"][0]["details"]["text"]
+
+
+# ------------------------------------------------------------------ #
+# RiskAssessment (analizdeki hastalık riskleri)
+# ------------------------------------------------------------------ #
+def test_risk_assessment_analizle_tutarli_ve_r4_kurallarina_uyar(istemci, bilet45):
+    r = istemci.get("/mock/enabiz/fhir/RiskAssessment?patient=SNT-0045", headers=baslik(bilet45))
+    assert r.status_code == 200
+    b = r.json()
+    assert b["resourceType"] == "Bundle" and b["type"] == "searchset" and b["total"] == len(b["entry"])
+    a = istemci.get("/api/analiz/SNT-0045", headers=baslik(bilet45)).json()
+    kaynaklar = [e["resource"] for e in b["entry"]]
+    assert [k["id"] for k in kaynaklar] == [f"risk-SNT-0045-{h['anahtar']}" for h in a["hastalik_riskleri"]]
+    for e, k, h in zip(b["entry"], kaynaklar, a["hastalik_riskleri"]):
+        assert e["fullUrl"].startswith("urn:uuid:") and e["search"]["mode"] == "match"
+        assert k["resourceType"] == "RiskAssessment" and k["status"] == "preliminary"
+        assert k["subject"] == {"reference": "Patient/SNT-0045"} and k["occurrenceDateTime"] == a["referans_tarihi"]
+        assert k["meta"]["tag"][0]["code"] == "sentetik" and "kalibre" in k["note"][0]["text"]
+        assert k["method"]["coding"][0] == {"system": fhir.RISK_YONTEMI_URL, "code": h["yontem"],
+                                            "display": fhir.RISK_YONTEMLERI[h["yontem"]]}
+        p = k["prediction"][0]
+        assert 0 <= p["probabilityDecimal"] <= 100 and p["probabilityDecimal"] == round(h["risk_ondalik"], 1)   # ras-2
+        assert p["qualitativeRisk"]["coding"] == [{"system": fhir.RISK_OLASILIK_URL, "code": fhir.RISK_NITEL[h["duzey"]]}]
+        assert not any(x.startswith("when") for x in p)                    # zaman ufku yok: uydurulmaz
+        assert p["outcome"]["text"] == h["ad"]
+        assert ("kayıtlı tanısı var" in k["note"][0]["text"]) == h["tani_kaydi_var"]
+    kv = next(k for k in kaynaklar if k["id"].endswith("-kardiyovaskuler"))
+    assert {c["code"] for c in kv["prediction"][0]["outcome"]["coding"]} == {"I21", "I22", "I25.2"}
+    assert all(c["system"] == fhir.ICD10 for k in kaynaklar for c in k["prediction"][0]["outcome"].get("coding", []))
+
+
+def test_risk_assessment_yetenek_bildiriminde_ve_baska_kisiye_kapali(istemci, bilet45):
+    cs = istemci.get("/mock/enabiz/fhir/metadata").json()
+    ra = next(k for k in cs["rest"][0]["resource"] if k["type"] == "RiskAssessment")
+    assert [x["code"] for x in ra["interaction"]] == ["search-type"] and ra["searchParam"][0]["name"] == "patient"
+    assert istemci.get("/mock/enabiz/fhir/RiskAssessment?patient=SNT-0082", headers=baslik(bilet45)).status_code == 403
+    assert istemci.get("/mock/enabiz/fhir/RiskAssessment?patient=SNT-0045").status_code == 401
+
+
+def test_risk_degerlendirmesi_olasilik_sinirlari_ve_kanit_notu():
+    h = {"anahtar": "diyabet", "ad": "Tip 2 diyabet", "risk_ondalik": 100.04, "duzey": "Yüksek", "yontem": "xgboost",
+         "tani_kaydi_var": False, "degerlendirme_kanit": {"olasilik_bilgisi_kanitlanmadi": True}}
+    k = fhir.risk_degerlendirmesi("SNT-X", h, "2026-12-14", ("E11",))
+    assert k["prediction"][0]["probabilityDecimal"] == 100.0 and "Brier" in k["note"][0]["text"]
+    assert fhir.risk_degerlendirmesi("SNT-X", {**h, "risk_ondalik": -1}, "2026-12-14")["prediction"][0]["probabilityDecimal"] == 0.0
+    assert "coding" not in fhir.risk_degerlendirmesi("SNT-X", h, "2026-12-14")["prediction"][0]["outcome"]

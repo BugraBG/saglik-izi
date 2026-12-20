@@ -286,7 +286,8 @@
     aile_analizi: 'Bir hekim aile analizi sonucunuzu görüntüledi.',
     fhir_hasta: 'Bir hekim kimlik/özet bilgilerinizi görüntüledi.', fhir_condition: 'Bir hekim tanı kayıtlarınızı görüntüledi.',
     fhir_ilac: 'Bir hekim ilaç kayıtlarınızı görüntüledi.', fhir_alerji: 'Bir hekim alerji kayıtlarınızı görüntüledi.',
-    fhir_gozlem: 'Bir hekim tahlil sonuçlarınızı görüntüledi.', soyagaci: 'Bir hekim soy ağacı bilginizi görüntüledi.'
+    fhir_gozlem: 'Bir hekim tahlil sonuçlarınızı görüntüledi.', soyagaci: 'Bir hekim soy ağacı bilginizi görüntüledi.',
+    fhir_risk: 'Bir hekim risk değerlendirmenizi görüntüledi.'
   };
   const ENGEL_METNI = 'Engellediğiniz bir hekim kayıtlarınıza erişmeyi denedi; erişim reddedildi.';
   const ONAY_METNI = {

@@ -272,6 +272,47 @@ def aile_oykusu(hasta_id: str, derece: int, onayli: bool, icd_kodlari: list[str]
 # ------------------------------------------------------------------ #
 # CapabilityStatement: yalnızca GERÇEKTEN sunulanlar. Test, bu tabloyu uygulamanın yollarıyla karşılaştırır.
 # ------------------------------------------------------------------ #
+# ------------------------------------------------------------------ #
+# RiskAssessment: ml/tahmin.py analizinin hastalık riskleri (her hastalık için bir kaynak)
+# ------------------------------------------------------------------ #
+RISK_OLASILIK_URL = "http://terminology.hl7.org/CodeSystem/risk-probability"
+RISK_NITEL = {"Düşük": "low", "Orta": "moderate", "Yüksek": "high"}
+RISK_YONTEMI_URL = "https://saglikizi.demo/risk-yontemi"
+RISK_YONTEMLERI = {"xgboost": "XGBoost sınıflandırıcı (sentetik veriyle eğitildi, kalibre edilmedi)",
+                   "kural": "Kural tabanlı gösterge (ML modeli yok: yetersiz örnek)"}
+
+
+def risk_degerlendirmesi(kisi_id: str, h: dict, referans_tarihi: str, icd_kodlari=()) -> dict:
+    """h: analizdeki hastalik_riskleri öğesi. probabilityDecimal yüzde olarak verilir (R4: "Decimal values are expressed
+    as percentages as well (max = 100)", ras-2). Sentetik sınıflandırma çıktısıdır: zaman ufku yoktur (when[x] yazılmaz),
+    olasılık kalibre değildir; bu yüzden status 'preliminary' (doğrulanmamış)."""
+    notlar = ["Sentetik veriyle çalışan akademik prototipin çıktısıdır; olasılık kalibre edilmemiştir; tanı değildir."]
+    if h.get("tani_kaydi_var"):
+        notlar.append("Kişinin bu hastalık için kayıtlı tanısı var; model hedefin kendi tanısını girdi olarak görmez.")
+    kanit = h.get("degerlendirme_kanit") or {}
+    if kanit.get("olasilik_bilgisi_kanitlanmadi"):
+        notlar.append("Ek değerlendirmede Brier skoru katların tamamında referanstan iyi değil; olasılık bilgisi kanıtlanmadı.")
+    yontem = h.get("yontem", "kural")
+    kaynak = {
+        "resourceType": "RiskAssessment",
+        "id": f"risk-{kisi_id}-{h['anahtar']}",
+        **SENTETIK_ETIKET,
+        "status": "preliminary",
+        "subject": {"reference": f"Patient/{kisi_id}"},
+        "occurrenceDateTime": referans_tarihi,
+        "method": {"coding": [{"system": RISK_YONTEMI_URL, "code": yontem, "display": RISK_YONTEMLERI.get(yontem, yontem)}],
+                   "text": RISK_YONTEMLERI.get(yontem, yontem)},
+        "prediction": [{
+            "outcome": {"coding": [{"system": ICD10, "code": k} for k in icd_kodlari], "text": h["ad"]} if icd_kodlari
+            else {"text": h["ad"]},
+            "probabilityDecimal": min(100.0, max(0.0, round(float(h["risk_ondalik"]), 1))),
+            "qualitativeRisk": {"coding": [{"system": RISK_OLASILIK_URL, "code": RISK_NITEL[h["duzey"]]}], "text": h["duzey"]},
+        }],
+        "note": [{"text": " ".join(notlar)}],
+    }
+    return kaynak
+
+
 DESTEKLENEN_KAYNAKLAR = {
     # tür: (etkileşimler, arama parametreleri [(ad, tür, açıklama)])
     "Patient": (("read",), ()),
@@ -280,6 +321,7 @@ DESTEKLENEN_KAYNAKLAR = {
     "AllergyIntolerance": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),)),
     "Observation": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),
                                        ("code", "token", "LOINC kodu ya da kısa kod (ör. hba1c)"))),
+    "RiskAssessment": (("search-type",), (("patient", "reference", "Hasta kimliği (zorunlu)"),)),
 }
 
 

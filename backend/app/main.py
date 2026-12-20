@@ -36,6 +36,8 @@ from .veritabani import SessionLocal, engine, oturum_al
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # backend/ (veri paketi: sentetik ilişki tohumlama)
 from ml import karar_destek, tahmin  # noqa: E402
+from ml.ozellikler import HASTALIK_KODU  # noqa: E402
+from ml.yapilandirma import HEDEFLER  # noqa: E402
 
 @asynccontextmanager
 async def omur(_app: FastAPI):
@@ -252,6 +254,23 @@ def soyagaci(patient: str, request: Request, db: Session = Depends(oturum_al), k
 
 
 # ------------------------------------------------------------------ #
+@app.get("/mock/enabiz/fhir/RiskAssessment", response_class=FhirYaniti)
+def risk_degerlendirmeleri(patient: str, request: Request, db: Session = Depends(oturum_al),
+                           k: Kimlik | None = Depends(kimlik_al)):
+    """Analizdeki hastalık riskleri, hastalık başına bir RiskAssessment (status 'preliminary'). Yetki /api/analiz ile aynı."""
+    veri_yetkisi(db, patient, k, "fhir_risk")
+    _hasta_bul(db, patient, k, "fhir_risk")
+    kayit = denetim.hekim_islemi(db, k, patient, "fhir_risk")
+    try:
+        a = tahmin.analiz_et(db, patient)
+    except tahmin.ModelBulunamadi as hata:
+        denetim.hata_isaretle(db, kayit, "model_yok")
+        raise HTTPException(503, detail=f"Risk modeli kullanılamıyor: {hata}")
+    icd = {h: tuple(kod for e in HEDEFLER[h]["etiket_hastaliklari"] for kod in HASTALIK_KODU.get(e, ())) for h in HEDEFLER}
+    return _paket(request, [fhir.risk_degerlendirmesi(patient, h, a["referans_tarihi"], icd.get(h["anahtar"], ()))
+                            for h in a["hastalik_riskleri"]])
+
+
 # Yapay zekâ risk motoru (XGBoost + SHAP + kural tabanlı karar destek) — ml/tahmin.py
 # ------------------------------------------------------------------ #
 @app.get("/api/analiz/{kisi_id}")

@@ -83,6 +83,7 @@ def _uclar(h):
         "fhir_ilac": f"/mock/enabiz/fhir/MedicationStatement?patient={h}",
         "fhir_alerji": f"/mock/enabiz/fhir/AllergyIntolerance?patient={h}",
         "fhir_gozlem": f"/mock/enabiz/fhir/Observation?patient={h}",
+        "fhir_risk": f"/mock/enabiz/fhir/RiskAssessment?patient={h}",
         "soyagaci": f"/mock/edevlet/soyagaci?patient={h}",
         "gecmis": f"/api/gecmis/{h}",
         "aile_gecmisi": f"/api/aile-gecmisi/{h}",

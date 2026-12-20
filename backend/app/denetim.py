@@ -16,7 +16,7 @@ Geriye uyumluluk: eski satırlarda sonuc/neden/aktor_rol NULL'dır ve TOPLU GÜN
 
 İşlem türleri
   Başarılı erişim : gecmis, aile_gecmisi, karar_destek, analiz, hasta_ara, onay_oku_aile, onay_oku_tedavi,
-                    fhir_hasta, fhir_condition, fhir_ilac, fhir_alerji, fhir_gozlem, soyagaci
+                    fhir_hasta, fhir_condition, fhir_ilac, fhir_alerji, fhir_gozlem, fhir_risk, soyagaci
   Hasta engeli    : "engellendi_" + yukarıdakilerden biri          (neden = hasta_engelledi)
   Diğer retler    : "reddedildi_" + kategori / hasta_ara / engel_koy / engel_kaldir / onay_yaz_aile / onay_yaz_tedavi / denetim_oku
                     (neden: kimlik_yok, rol_hekim_degil, rol_birey_degil, baska_birey, hasta_bulunamadi, tc_gecersiz,
@@ -51,7 +51,7 @@ NEDENLER = ("hasta_engelledi", "kimlik_yok", "rol_hekim_degil", "baska_birey", "
 # Başarılı erişim kategorileri (frontend ve testlerle paylaşılan sözleşme)
 ERISIM_KATEGORILERI = (
     "gecmis", "aile_gecmisi", "karar_destek", "analiz", "hasta_ara", "onay_oku_aile", "onay_oku_tedavi",
-    "fhir_hasta", "fhir_condition", "fhir_ilac", "fhir_alerji", "fhir_gozlem", "soyagaci",
+    "fhir_hasta", "fhir_condition", "fhir_ilac", "fhir_alerji", "fhir_gozlem", "fhir_risk", "soyagaci",
 )
 
 # Onay metni sürümü: bu bir PROTOTİP etiketidir; gerçek bir hukuki/KVKK aydınlatma metnini TEMSİL ETMEZ.

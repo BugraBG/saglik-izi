@@ -306,8 +306,10 @@ def hekim_ozeti(*, yas, cinsiyet, tanilar, aile_katiliyor, aile_ozeti, uyarilar,
         c.append(n)
     ilk = sorted(sistemler, key=lambda s: -s["risk"])[:2]
     if ilk:
-        c.append("Model çıktısına göre en yüksek göreli riskli sistemler: " +
-                 ", ".join(f"{s['ad']} (%{s['risk']}{', kural tabanlı' if s['yontem'] == 'kural' else ''})" for s in ilk) + ".")
+        def sistem_metni(s):
+            hedef = f"{s['belirleyen_ad']} " if s.get("belirleyen_ad") else ""
+            return f"{s['ad']} ({hedef}%{s['risk']}{', kural tabanlı' if s['yontem'] == 'kural' else ''})"
+        c.append("Model çıktısına göre en yüksek göreli riskli sistemler: " + ", ".join(sistem_metni(s) for s in ilk) + ".")
     onemli = [f for f in sorted(faktorler, key=lambda f: -f["oran"]) if f["oran"] > 0][:2]
     if onemli:
         c.append("Modelin önemli bulduğu faktör grupları (model katkı dağılımı, nedensel risk değildir): " +

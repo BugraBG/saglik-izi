@@ -156,3 +156,41 @@ def test_zayif_model_etiketlenir_ve_karar_destekte_belirtilir(db):
     kd = gecmis.karar_destek_ozeti(db, "SNT-0045", a)
     metinler = [x["metin"] for x in kd["bolumler"]["kronik_riskler"] if x["ad"] == "Astım"]
     assert not metinler or "zayıf" in metinler[0]
+
+
+def _h(**kw):
+    taban = {"anahtar": "x", "ad": "X", "sade_ad": "Örnek", "risk": 3, "risk_ondalik": 3.2, "duzey": "Düşük",
+             "tani_kaydi_var": False, "ml_modeli": True, "ailesel_katki": 0.0}
+    return {**taban, **kw}
+
+
+def test_tanili_hastalik_sistem_kutusunda_en_az_orta():
+    assert tahmin.gosterim_duzeyi(_h(tani_kaydi_var=True)) == "Orta"
+    assert tahmin.gosterim_duzeyi(_h(tani_kaydi_var=True, duzey="Yüksek")) == "Yüksek"      # yukarı çekilir, düşürülmez
+    assert tahmin.gosterim_duzeyi(_h()) == "Düşük"                                         # tanısız: model düzeyi aynen
+
+
+def test_sistem_aciklamasi_dogal_siklik_ve_tutarli_uyari():
+    m = tahmin.sistem_aciklamasi([_h(risk_ondalik=23.4, risk=23)])
+    assert "100 kişiden yaklaşık 23 kişi" in m and "%" not in m and "modelin tahminidir" in m
+    assert "100 kişiden 1'den az kişi" in tahmin.sistem_aciklamasi([_h(risk_ondalik=0.3, risk=0)])
+    tanili = tahmin.sistem_aciklamasi([_h(tani_kaydi_var=True, ailesel_katki=2.0)])
+    assert "kayıtlarınızda tanı var" in tanili and "modelin tahminidir" not in tanili and "Aile öykünüz" not in tanili
+    kural = tahmin.sistem_aciklamasi([_h(ml_modeli=False, risk=9, ailesel_katki=4.0)])
+    assert "100 üzerinden 9" in kural and "100 kişiden" not in kural and "Aile öykünüz" in kural
+
+
+@pytest.mark.parametrize("kisi", ["SNT-0045", "SNT-0101", "SNT-0103"])
+def test_tani_kayitli_sistem_dusuk_gorunmez_ve_kalp_damar_uc_hedefe_bakar(db, kisi):
+    r = tahmin.analiz_et(db, kisi)
+    riskler = {h["anahtar"]: h for h in r["hastalik_riskleri"]}
+    for s in r["sistemler"]:
+        assert s["hedef"] in {x["anahtar"] for x in s["hedefler"]}
+        assert s["risk"] == riskler[s["hedef"]]["risk"]
+        if s["tani_kaydi_var"]:
+            assert s["duzey"] != "Düşük"
+    kalp = next(s for s in r["sistemler"] if s["anahtar"] == "kalpDamar")
+    assert [x["anahtar"] for x in kalp["hedefler"]] == ["kardiyovaskuler", "hipertansiyon", "hiperlipidemi"]
+    sira = tahmin.DUZEY_SIRASI
+    assert sira[kalp["duzey"]] == max(sira[x["duzey"]] for x in kalp["hedefler"])
+    assert r["saglik_izi_skoru"]["deger"] == tahmin.saglik_izi_skoru([s["risk"] for s in r["sistemler"]])

@@ -82,12 +82,16 @@ HEDEF_RECALL = 0.80          # karar eşiği: eğitim verisinde (iç doğrulamay
 # ------------------------------------------------------------------ #
 # Vücut sistemleri → hedef eşleştirmesi (anahtarlar frontend ile aynı: kalpDamar, solunum, bagisiklik, sindirim)
 # frontend/js/mock-data.js BILESEN_HASTALIK'a dayanır:
-#   kalpDamar → kalp-damar hastalığı (kardiyovasküler olay), solunum → astım, bagisiklik → hipotiroidi (tiroid),
-#   sindirim → kolon kanseri.
+#   kalpDamar → kalp krizi öyküsü + hipertansiyon + hiperlipidemi (en yüksek düzey), solunum → astım,
+#   bagisiklik → hipotiroidi (tiroid), sindirim → kolon kanseri.
+# Tanısı kayıtlı hastalık sistem kutusunda en az "Orta" düzeyde gösterilir (bkz. tahmin.gosterim_duzeyi).
 # Veri bir sistemi desteklemiyorsa (ör. kolon: çok az pozitif) ML başarısı UYDURULMAZ; kural tabanlı gösterge kullanılır.
 # ------------------------------------------------------------------ #
+# hedefler: sistem kutusunun baktığı hastalıklar (yoksa yalnızca `hedef`). Kalp-damar: ESC 2021 önleme kılavuzunda
+# hipertansiyon ve dislipidemi kalp-damar hastalığının başlıca değiştirilebilir risk etkenleridir.
 SISTEMLER = {
-    "kalpDamar": {"ad": "Kalp-damar", "hedef": "kardiyovaskuler"},
+    "kalpDamar": {"ad": "Kalp-damar", "hedef": "kardiyovaskuler",
+                  "hedefler": ("kardiyovaskuler", "hipertansiyon", "hiperlipidemi")},
     "solunum": {"ad": "Solunum", "hedef": "astim"},
     "bagisiklik": {"ad": "Bağışıklık", "hedef": "hipotiroidi"},
     "sindirim": {"ad": "Sindirim", "hedef": "kolon"},

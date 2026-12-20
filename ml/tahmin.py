@@ -113,6 +113,42 @@ def risk_duzeyi(yuzde: float) -> str:
     return "Yüksek" if yuzde >= cfg.DUZEY_YUKSEK else "Orta" if yuzde >= cfg.DUZEY_ORTA else "Düşük"
 
 
+DUZEY_SIRASI = {"Düşük": 0, "Orta": 1, "Yüksek": 2}
+
+
+def gosterim_duzeyi(h: dict) -> str:
+    """Sistem kutusundaki düzey. Model hedefin kendi tanısını girdi olarak görmez (sızıntı önlemi), bu yüzden tanılı kişide
+    olasılık düşük çıkabilir; tanısı kayıtlı hastalık en az 'Orta' (arayüzde "Takipte") gösterilir."""
+    if h["tani_kaydi_var"] and DUZEY_SIRASI[h["duzey"]] < DUZEY_SIRASI["Orta"]:
+        return "Orta"
+    return h["duzey"]
+
+
+def _yuzde_kisi(risk_ondalik: float) -> str:
+    return "1'den az" if risk_ondalik < 0.5 else f"yaklaşık {int(round(risk_ondalik))}"
+
+
+def sistem_aciklamasi(bilesenler: list[dict]) -> str:
+    """Birey ekranı metni. Olasılık doğal sıklıkla verilir ("100 kişiden X"; Cochrane CD006776: yüzdeden daha iyi
+    anlaşılır). Kural tabanlı gösterge bir sıklık olmadığı için "100 üzerinden" yazılır."""
+    parcalar = []
+    for h in bilesenler:
+        if h["tani_kaydi_var"]:
+            parcalar.append(f"{h['sade_ad']}: kayıtlarınızda tanı var, bu alan takipte.")
+        elif h["ml_modeli"]:
+            parcalar.append(f"{h['sade_ad']} için model tahmini: benzer özellikteki 100 kişiden {_yuzde_kisi(h['risk_ondalik'])} kişi.")
+        else:
+            parcalar.append(f"{h['sade_ad']} için kural tabanlı gösterge: 100 üzerinden {h['risk']}.")
+    tahminler = [h for h in bilesenler if not h["tani_kaydi_var"]]          # tanılı olanlarda tahmin gösterilmez
+    if any(h["ml_modeli"] for h in tahminler):
+        parcalar.append("Bu bir tanı değildir; sentetik veriyle eğitilmiş bir modelin tahminidir.")
+    elif tahminler:
+        parcalar.append("ML modeli yok; tanı değildir.")
+    if any(h["ailesel_katki"] > 0 for h in tahminler):
+        parcalar.append("Aile öykünüz de hesaba katıldı.")
+    return " ".join(parcalar)
+
+
 def saglik_izi_skoru(sistem_riskleri: list[float]) -> int:
     """Skor = 100 − (w·max(r) + (1−w)·ortalama(r)), 0–100'e sınırlı (yüksek = daha iyi). Doğrulanmamış prototip formülü."""
     w = cfg.SKOR_W_EN_YUKSEK
@@ -296,29 +332,30 @@ def analiz_et(db, kisi_id: str, ek_ilaclar=(), referans: date = BUGUN) -> dict:
             hastalik_riskleri[hedef]["etiket"] = cfg.VARSAYIM_ETIKETI + " (kural tabanlı gösterge; ML modeli yok: yetersiz örnek)"
 
     # ---- Vücut sistemleri ----
-    sistemler = []
+    sistemler, belirleyenler = [], {}
     for anahtar, sistem in cfg.SISTEMLER.items():
-        h = hastalik_riskleri[sistem["hedef"]]
-        sade = h["sade_ad"]
-        aciklama = (f"{sade} için tahmin: %{h['risk']} ({h['duzey'].lower()}). "
-                    + ("Bu bir tanı değildir; sentetik veriyle eğitilmiş bir modelin tahminidir. " if h["ml_modeli"]
-                       else "Bu değer kural tabanlı bir göstergedir (ML modeli yok); tanı değildir. ")
-                    + ("Kayıtlarınızda bu hastalık için tanı var. " if h["tani_kaydi_var"] else "")
-                    + ("Aile öykünüz de hesaba katıldı; bu alana dikkat edin." if h["ailesel_katki"] > 0 else ""))
-        sistemler.append({"anahtar": anahtar, "ad": sistem["ad"], "hedef": sistem["hedef"], "risk": h["risk"],
-                          "duzey": h["duzey"], "yontem": h["yontem"], "aileselKatki": h["ailesel_katki"],
-                          "tani_kaydi_var": h["tani_kaydi_var"], "aciklama": aciklama.strip()})
+        bilesenler = [hastalik_riskleri[x] for x in sistem.get("hedefler", (sistem["hedef"],)) if x in hastalik_riskleri]
+        h = max(bilesenler, key=lambda x: (DUZEY_SIRASI[gosterim_duzeyi(x)], x["risk_ondalik"]))
+        belirleyenler[anahtar] = h["anahtar"]
+        sistemler.append({"anahtar": anahtar, "ad": sistem["ad"], "hedef": h["anahtar"], "risk": h["risk"],
+                          "duzey": gosterim_duzeyi(h), "yontem": h["yontem"],
+                          "aileselKatki": max(x["ailesel_katki"] for x in bilesenler),
+                          "tani_kaydi_var": any(x["tani_kaydi_var"] for x in bilesenler),
+                          "belirleyen_ad": h["ad"], "aciklama": sistem_aciklamasi(bilesenler),
+                          "hedefler": [{"anahtar": x["anahtar"], "sade_ad": x["sade_ad"], "risk": x["risk"],
+                                        "duzey": gosterim_duzeyi(x), "tani_kaydi_var": x["tani_kaydi_var"]}
+                                       for x in bilesenler]})
         if h["ml_modeli"]:
             sistem_olasiliklari[anahtar] = h["risk_ondalik"]
 
     skor = saglik_izi_skoru([s["risk"] for s in sistemler])
 
-    # ---- SHAP: sistem modellerinin grup katkıları, sistem riskiyle ağırlıklı ----
+    # ---- SHAP: sistemi belirleyen modelin grup katkıları, sistem riskiyle ağırlıklı ----
     toplam = {g: 0.0 for g in cfg.GRUP_ADLARI}
-    for anahtar, sistem in cfg.SISTEMLER.items():
-        if sistem["hedef"] not in kayitlar:
+    for anahtar in cfg.SISTEMLER:
+        if belirleyenler[anahtar] not in kayitlar:
             continue
-        gr = shap_gruplari(*kayitlar[sistem["hedef"]])
+        gr = shap_gruplari(*kayitlar[belirleyenler[anahtar]])
         pay = sum(gr.values()) or 1.0
         agirlik = max(sistem_olasiliklari[anahtar], 1e-6)
         for g, v in gr.items():

@@ -22,10 +22,12 @@ from ml import yapilandirma as cfg
 # İlaç grupları ve etkileşim kuralları
 # ------------------------------------------------------------------ #
 ILAC_GRUPLARI = [
-    (r"pril\b", "ACE_INHIBITORU"), (r"potasyum|potassium", "POTASYUM"), (r"statin", "STATIN"),
+    (r"pril\b", "ACE_INHIBITORU"), (r"sartan\b", "ARB"), (r"potasyum|potassium", "POTASYUM"), (r"statin", "STATIN"),
     (r"salbutamol", "BETA2_AGONIST"), (r"ibuprofen|naproksen|naproxen", "NSAII"),
     (r"parasetamol|paracetamol", "PARASETAMOL"), (r"amoksisilin|amoxicillin|penisilin", "PENISILIN"),
     (r"spironolakton|spironolactone", "K_TUTUCU"), (r"propranolol", "SECICI_OLMAYAN_BETA_BLOKER"),
+    (r"metformin", "METFORMIN"), (r"asetilsalisilik|aspirin", "ASA"),
+    (r"tiyazid|thiazide|furosemid|furosemide|torasemid|torsemide|indapamid|indapamide|klortalidon|chlorthalidone", "DIURETIK"),
 ]
 
 # "İlaçlarım" sekmesinde denenebilen katalog (mock-data.js ILAC_KATALOGU ile aynı)
@@ -39,9 +41,14 @@ ILAC_KATALOGU = [
 ]
 
 ETKILESIM_KURALLARI = [
-    {"gruplar": ["ACE_INHIBITORU", "POTASYUM"], "duzey": "Orta",
+    {"id": "ace-k", "gruplar": ["ACE_INHIBITORU", "POTASYUM"], "duzey": "Orta",
      "risk": "Hiperkalemi (kanda potasyum yüksekliği) riski",
      "aciklama": "ACE inhibitörleri potasyum atılımını azaltabilir; potasyum takviyesiyle birlikte kullanım kan potasyumunu yükseltebilir.",
+     "oneri": "Hekim değerlendirmesi ve serum potasyum / böbrek fonksiyonu takibi önerilir."},
+    # valsartan prospektüsü (Novartis, 4/2021) 7.1: potasyum takviyesi serum potasyumunu artırabilir
+    {"id": "arb-k", "gruplar": ["ARB", "POTASYUM"], "duzey": "Orta",
+     "risk": "Hiperkalemi (kanda potasyum yüksekliği) riski",
+     "aciklama": "ARB'ler (sartanlar) potasyum atılımını azaltabilir; potasyum takviyesiyle birlikte kullanım kan potasyumunu yükseltebilir.",
      "oneri": "Hekim değerlendirmesi ve serum potasyum / böbrek fonksiyonu takibi önerilir."},
 ]
 
@@ -72,14 +79,57 @@ def _on_ek(kod: str, *oneker) -> bool:
     return any(kod.startswith(o) for o in oneker)
 
 
-def ilac_uyarilari(ilaclar: list[dict], icd_kodlari, alerjiler, tahlil_durumlari=None) -> list[dict]:
+# ------------------------------------------------------------------ #
+# Böbrek işlevi: son kreatininden eGFR (CKD-EPI 2021, ırk katsayısız)
+# ------------------------------------------------------------------ #
+# Eşitlik: Inker ve ark., N Engl J Med 2021;385:1737 (NKF-ASN önerisi). Kategoriler: KDIGO G1–G5.
+# LOINC 98979-8 (kreatinine dayalı eGFR, CKD-EPI 2021); birim mL/dk/1,73 m².
+GFR_KATEGORILERI = ((90, "G1"), (60, "G2"), (45, "G3a"), (30, "G3b"), (15, "G4"), (0, "G5"))
+
+
+def egfr_ckd_epi_2021(kreatinin: float, yas: int, kadin: bool) -> float:
+    """Kreatinin mg/dL. Erişkin (18 yaş ve üstü) içindir."""
+    k, a = (0.7, -0.241) if kadin else (0.9, -0.302)
+    oran = kreatinin / k
+    return 142 * min(oran, 1.0) ** a * max(oran, 1.0) ** -1.200 * 0.9938 ** yas * (1.012 if kadin else 1.0)
+
+
+def gfr_kategorisi(egfr: float) -> str:
+    return next(ad for alt, ad in GFR_KATEGORILERI if egfr >= alt)
+
+
+def bobrek_islevi(tahlil_durumlari, yas, cinsiyet) -> dict | None:
+    """Son kreatininden eGFR; kreatinin, yaş ya da cinsiyet yoksa veya kişi 18 yaşından küçükse None.
+    Yaş analiz tarihindeki yaştır; bir yıllık fark eGFR'yi yaklaşık %0,6 değiştirir. Kategori yuvarlanmış değerden verilir."""
+    kre = (tahlil_durumlari or {}).get("kre")
+    if not kre or yas is None or yas < 18 or cinsiyet not in ("male", "female") or not kre["son"] or kre["son"] <= 0:
+        return None
+    egfr = int(round(egfr_ckd_epi_2021(kre["son"], yas, cinsiyet == "female")))
+    return {"egfr": egfr, "kategori": gfr_kategorisi(egfr), "kreatinin": kre["son"], "tarih": kre["tarih"],
+            "yontem": "CKD-EPI 2021 (ırk katsayısız)", "loinc": "98979-8", "birim": "mL/dk/1,73 m²"}
+
+
+def _doz_mg(doz) -> float | None:
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*mg", doz or "", re.IGNORECASE)
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def ilac_uyarilari(ilaclar: list[dict], icd_kodlari, alerjiler, tahlil_durumlari=None, *, yas=None, cinsiyet=None,
+                   referans: date | None = None) -> list[dict]:
     """ilaclar: ilac_listesi() çıktısı. Dönüş: [{id, duzey, baslik, metin, klinikBaslik, klinikMetin}] (Yüksek → Orta → Düşük).
-    tahlil_durumlari (isteğe bağlı): {test: tahlil_degerlendir() satırı}; potasyum referans üstündeyse klinik metne eklenir."""
+    tahlil_durumlari (isteğe bağlı): {test: tahlil_degerlendir() satırı}; potasyum referans üstündeyse klinik metne eklenir.
+    yas ve cinsiyet ("male"/"female") verilirse son kreatininden eGFR hesaplanır; metformin ve spironolakton kuralları
+    buna bakar. referans verilirse metformin kullanan kişide son kreatininin 12 aydan eski olup olmadığına bakılır."""
     tahlil_durumlari = tahlil_durumlari or {}
     grupta = lambda g: [i for i in ilaclar if i["grup"] == g]
     var = lambda g: bool(grupta(g))
     adlar = lambda g: ", ".join(i["ad"] for i in grupta(g))
     tani = lambda *kodlar: any(_on_ek(k, *kodlar) for k in icd_kodlari)
+    bobrek = bobrek_islevi(tahlil_durumlari, yas, cinsiyet)
+    egfr_metni = (f" Son eGFR {bobrek['egfr']} mL/dk/1,73 m² ({bobrek['kategori']}; kreatinin {bobrek['kreatinin']} mg/dL, "
+                  f"{bobrek['tarih']}; CKD-EPI 2021)." if bobrek else "")
+    ras = grupta("ACE_INHIBITORU") + grupta("ARB")
+    ras_adlar = ", ".join(i["ad"] for i in ras)
     u = []
 
     def ekle(id_, duzey, baslik, metin, klinik_baslik, klinik_metin, **ek):
@@ -95,7 +145,7 @@ def ilac_uyarilari(ilaclar: list[dict], icd_kodlari, alerjiler, tahlil_durumlari
         k = tahlil_durumlari.get("k")
         if k and k["durum"] == "yuksek":      # tahlil: yalnızca kural tabanlı uyarı metnini zenginleştirir
             klinik += f" Kayıtlı son serum potasyum {k['son']} {k['birim']} ({k['tarih']}) referans aralığının üzerindedir."
-        ekle("ace-k", kural["duzey"], f"Birlikte dikkat: {adlari}",
+        ekle(kural["id"], kural["duzey"], f"Birlikte dikkat: {adlari}",
              "Bu ikisi birlikte kanınızdaki potasyumu yükseltebilir. Doktorunuz kan testiyle takip etmeli; ilacı kendiniz bırakmayın.",
              f"Etkileşim: {adlari}", klinik,
              etkilesim={"ilaclar": [e["ad"] for e in eslesen], "risk": kural["risk"], "aciklama": kural["aciklama"],
@@ -115,39 +165,117 @@ def ilac_uyarilari(ilaclar: list[dict], icd_kodlari, alerjiler, tahlil_durumlari
                  "Size antibiyotik yazılırken doktorunuza ve eczacınıza bu alerjiyi söyleyin.",
                  "İlaç alerjisi: Penisilin grubu", "Antibiyotik seçiminde dikkate alınmalıdır.")
 
-    if var("ACE_INHIBITORU"):
-        ekle("bobrek", "Orta", f"Böbrek kontrolü gerekli: {adlar('ACE_INHIBITORU')}",
-             "Bu ilacı kullanırken böbrekleriniz kan testiyle düzenli kontrol edilmeli.",
-             f"Renal doz kontrolü: {adlar('ACE_INHIBITORU')}", "Kreatinin, eGFR ve serum K+ takibi önerilir.")
+    if var("ACE_INHIBITORU") and var("ARB"):
+        ekle("cift-ras", "Yüksek", f"İki tansiyon ilacı aynı yolu etkiliyor: {ras_adlar}",
+             "Bu iki ilacın birlikte kullanılması tansiyon düşmesi, kanda potasyum yükselmesi ve böbrek sorunu riskini artırır. "
+             "İlaçlarınızı kendiniz bırakmayın; doktorunuzla konuşun.",
+             f"Çift RAS blokajı (ACE inhibitörü + ARB): {ras_adlar}",
+             "Tek ilaca göre hipotansiyon, hiperkalemi ve böbrek işlevinde bozulma (akut böbrek yetmezliği dahil) riski artar; "
+             "genel olarak birlikte kullanımdan kaçınılmalı (valsartan prospektüsü, 7.3)." + egfr_metni)
+
+    if ras:
+        ekle("bobrek", "Orta", f"Böbrek kontrolü gerekli: {ras_adlar}",
+             ("Bu ilaçları" if len(ras) > 1 else "Bu ilacı") + " kullanırken böbrekleriniz kan testiyle düzenli kontrol edilmeli.",
+             f"Renal izlem: {ras_adlar}", "Kreatinin, eGFR ve serum K+ takibi önerilir." + egfr_metni)
 
     if var("NSAII"):
-        if var("ACE_INHIBITORU") or tani("I10"):
+        if ras or tani("I10"):
             ekle("nsaii-tansiyon", "Yüksek", f"Tansiyon ve böbrek uyarısı: {adlar('NSAII')}",
                  "Bu ağrı kesici tansiyonunuzu yükseltebilir, tansiyon ilacınızın etkisini azaltabilir ve böbreklerinizi yorabilir. "
                  "Almadan önce doktorunuza sorun.",
-                 f"NSAİİ + hipertansiyon / ACE inhibitörü: {adlar('NSAII')}",
+                 f"NSAİİ + hipertansiyon / ACE inhibitörü-ARB: {adlar('NSAII')}",
                  "Kan basıncında yükselme, antihipertansif etkide azalma ve akut böbrek hasarı riski. Alternatif analjezik değerlendirilmeli.")
         if tani("J45"):
             ekle("nsaii-astim", "Orta", f"Astım uyarısı: {adlar('NSAII')}",
                  "Bazı astım hastalarında bu ilaç nefes darlığı atağı başlatabilir.",
                  f"NSAİİ ve astım: {adlar('NSAII')}", "NSAİİ ile alevlenen solunum yolu hastalığı öyküsü sorgulanmalı.")
+        diuretik = grupta("DIURETIK") + grupta("K_TUTUCU")
+        if ras and diuretik:
+            uclu = " + ".join(i["ad"] for i in diuretik + ras + grupta("NSAII"))
+            klinik = ("Diüretik, ACE inhibitörü/ARB ve NSAİİ birlikteliği akut böbrek hasarı riskini artırır (Lapi ve ark., "
+                      "BMJ 2013;346:e8525: hız oranı 1,31 [%95 GA 1,12–1,53]; birlikte kullanımın ilk 30 gününde 1,82 [1,35–2,46]; "
+                      "ikili birlikteliklerde artış gösterilmedi). NSAİİ'den kaçınılmalı ya da kreatinin/eGFR izlenmeli.")
+            if not var("DIURETIK"):
+                klinik += " Çalışma diüretikleri alt sınıflara ayırmaz; spironolakton bu kurala varsayımla alındı."
+            ekle("uclu-bobrek", "Yüksek", f"Üç ilaç birlikte böbreği zorlayabilir: {adlar('NSAII')}",
+                 "İdrar söktürücü, tansiyon ilacı ve bu ağrı kesici birlikte kullanıldığında böbrekleriniz ani zarar görebilir; "
+                 "risk ilk haftalarda daha yüksektir. Ağrı kesiciyi almadan önce doktorunuza sorun, diğer ilaçlarınızı kendiniz bırakmayın.",
+                 f"Üçlü kombinasyon (diüretik + ACE inhibitörü/ARB + NSAİİ): {uclu}", klinik + egfr_metni)
+        if var("ASA"):
+            dozlar = [_doz_mg(i["doz"]) for i in grupta("ASA")]
+            dusuk_doz = all(d is not None and d <= 325 for d in dozlar)
+            ibuprofen = any(re.search(r"ibuprofen", i["ad"], re.IGNORECASE) for i in grupta("NSAII"))
+            klinik = "NSAİİ ile aspirin birlikteliği gastrointestinal kanama riskini artırır."
+            if ibuprofen and dusuk_doz:
+                klinik = ("İbuprofen düşük doz aspirinin antiplatelet etkisini azaltabilir; birlikte gerekiyorsa ibuprofen hızlı "
+                          "salımlı aspirinden en az 30 dakika sonra ya da 8 saat önce alınmalı (FDA). " + klinik)
+            ekle("asa-nsaii", "Orta", f"Aspirinle birlikte dikkat: {adlar('NSAII')}",
+                 ("Bu ağrı kesici, kalp ve damar koruması için kullandığınız düşük doz aspirinin etkisini azaltabilir ve mide "
+                  "kanaması riskini artırabilir. " if dusuk_doz else "Bu ağrı kesici aspirinle birlikte mide kanaması riskini artırabilir. ")
+                 + "Nasıl kullanacağınızı doktorunuza ya da eczacınıza sorun.",
+                 f"NSAİİ + asetilsalisilik asit: {adlar('NSAII')}, {adlar('ASA')}", klinik)
 
     if var("PENISILIN"):
         ekle("antibiyotik", "Orta", f"Antibiyotik hatırlatması: {adlar('PENISILIN')}",
              "Antibiyotik virüs kaynaklı enfeksiyonlarda işe yaramaz. Yalnızca doktor yazdıysa, söylediği doz ve sürede kullanın.",
              f"Antibiyotik yönetimi: {adlar('PENISILIN')}", "Bakteriyel enfeksiyon endikasyonu doğrulanmalı.")
 
-    if var("K_TUTUCU") and (var("ACE_INHIBITORU") or var("POTASYUM")):
-        ekle("k-tutucu", "Yüksek", f"Potasyum uyarısı: {adlar('K_TUTUCU')}",
-             "Diğer ilaçlarınızla birlikte kanınızdaki potasyumu tehlikeli düzeye çıkarabilir. Doktor onayı ve kan testi gerekir.",
-             f"Hiperkalemi riski: {adlar('K_TUTUCU')}",
-             "ACE inhibitörü / K+ takviyesi ile birlikte ciddi hiperkalemi riski; serum K+ izlenmeli.")
+    if var("K_TUTUCU"):
+        ilac_nedeni = [ad for g, ad in (("ACE_INHIBITORU", "ACE inhibitörü"), ("ARB", "ARB"), ("POTASYUM", "K+ takviyesi"),
+                                        ("NSAII", "NSAİİ")) if var(g)]
+        bobrek_nedeni = bool(bobrek and bobrek["egfr"] <= 50)
+        if ilac_nedeni or bobrek_nedeni:
+            nedenler = ilac_nedeni + ([f"eGFR {bobrek['egfr']}"] if bobrek_nedeni else [])
+            ekle("k-tutucu", "Yüksek" if ilac_nedeni else "Orta", f"Potasyum uyarısı: {adlar('K_TUTUCU')}",
+                 ("Diğer ilaçlarınızla birlikte kanınızdaki potasyumu tehlikeli düzeye çıkarabilir." if ilac_nedeni
+                  else "Böbrek süzme hızınız azaldığı için bu ilaç kanınızdaki potasyumu yükseltebilir.")
+                 + " Doktor onayı ve kan testi gerekir.",
+                 f"Hiperkalemi riski: {adlar('K_TUTUCU')}",
+                 f"Hiperkalemi riskini artıran durum: {', '.join(nedenler)} (spironolakton prospektüsü; eGFR 30–50'de 25 mg gün "
+                 "aşırı başlamak düşünülmeli). Serum K+ ve kreatinin izlenmeli." + egfr_metni)
 
     if var("SECICI_OLMAYAN_BETA_BLOKER") and tani("J45"):
         ekle("beta-astim", "Yüksek", f"Astımınız için uygun değil: {adlar('SECICI_OLMAYAN_BETA_BLOKER')}",
              "Bu ilaç nefes yollarınızı daraltabilir ve nefes açıcınızın etkisini azaltabilir. Doktorunuza sorun.",
              f"Astımda kontrendike: {adlar('SECICI_OLMAYAN_BETA_BLOKER')}",
              "Seçici olmayan beta blokaj bronkospazma yol açabilir ve salbutamol yanıtını azaltır.")
+
+    if var("METFORMIN"):
+        met = adlar("METFORMIN")
+        izlem = None
+        if "kre" not in tahlil_durumlari:
+            izlem = "kayıtlarınızda bu test yok"
+        elif referans and bobrek and (referans - date.fromisoformat(bobrek["tarih"])).days > 365:
+            izlem = f"son test {bobrek['tarih']} tarihli, 12 aydan eski"
+        if izlem:
+            ekle("metformin-egfr-izlem", "Düşük", f"Böbrek testi hatırlatması: {met}",
+                 f"Bu ilacı kullanırken en az yılda bir böbrek kan testi (kreatinin) yapılması önerilir; {izlem}.",
+                 f"Metformin, güncel eGFR yok: {met}",
+                 "Metformin kullananlarda eGFR en az yılda bir ölçülmeli; eGFR 60'ın altındaysa 3–6 ayda bir (ADA–KDIGO 2022)."
+                 + egfr_metni)
+        if bobrek and bobrek["egfr"] < 60:
+            e = bobrek["egfr"]
+            if e < 30:
+                ekle("metformin-bobrek", "Yüksek", f"Böbrek değeriniz bu ilaç için çok düşük: {met}",
+                     f"Son kan testinize göre böbrek süzme hızınız (eGFR {e}) bu ilacın kullanılmaması önerilen düzeyde. "
+                     "İlacı kendiniz bırakmayın; doktorunuzla en kısa sürede konuşun.",
+                     f"Metformin kontrendike (eGFR <30): {met}",
+                     "eGFR 30'un altında metformin kontrendikedir (FDA 2016; ADA–KDIGO 2022). Kesilmesi ve başka tedavi değerlendirilmeli."
+                     + egfr_metni)
+            elif e < 45:
+                ekle("metformin-bobrek", "Orta", f"İlaç dozunuz gözden geçirilmeli: {met}",
+                     f"Son kan testinize göre böbrek süzme hızınız (eGFR {e}) azalmış; bu ilacın dozunun azaltılması gerekebilir. "
+                     "İlacı kendiniz bırakmayın; doktorunuza danışın.",
+                     f"Metformin, eGFR 30–44: {met}",
+                     "Günlük doz en çok 1000 mg (ADA–KDIGO 2022; KDIGO uygulama noktası 4.1.3). Bu aralıkta yeni başlanması önerilmez; "
+                     "kullanımda yarar/risk değerlendirilmeli (FDA 2016). eGFR 3–6 ayda bir izlenmeli." + egfr_metni)
+            else:
+                ekle("metformin-bobrek", "Düşük", f"Böbrek testi daha sık: {met}",
+                     f"Böbrek süzme hızınız (eGFR {e}) biraz azalmış görünüyor. Bu ilacı kullanırken böbrek kan testinin "
+                     "3–6 ayda bir yapılması önerilir.",
+                     f"Metformin, eGFR 45–59: {met}",
+                     "eGFR 3–6 ayda bir izlenmeli; doz genellikle değişmez, hipoperfüzyon/hipoksemi riski olanlarda azaltılması "
+                     "düşünülmeli (ADA–KDIGO 2022)." + egfr_metni)
 
     sira = {"Yüksek": 0, "Orta": 1, "Düşük": 2}
     return sorted(u, key=lambda x: sira[x["duzey"]])

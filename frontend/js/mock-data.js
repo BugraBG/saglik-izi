@@ -808,23 +808,35 @@
       }
     }
 
-    if (var_('ACE_INHIBITORU')) {
-      ekle('bobrek', 'Orta', `Böbrek kontrolü gerekli: ${adlar('ACE_INHIBITORU')}`,
-        'Bu ilacı kullanırken böbrekleriniz kan testiyle düzenli kontrol edilmeli.',
-        `Renal doz kontrolü: ${adlar('ACE_INHIBITORU')}`, 'Kreatinin, eGFR ve serum K+ takibi önerilir.');
+    // ACE inhibitörü ve ARB aynı böbrek kurallarına girer (backend ml/karar_destek.py ile aynı)
+    const ras = grupta('ACE_INHIBITORU').concat(grupta('ARB'));
+    const rasAdlar = ras.map((i) => i.ad).join(', ');
+    if (ras.length) {
+      ekle('bobrek', 'Orta', `Böbrek kontrolü gerekli: ${rasAdlar}`,
+        `${ras.length > 1 ? 'Bu ilaçları' : 'Bu ilacı'} kullanırken böbrekleriniz kan testiyle düzenli kontrol edilmeli.`,
+        `Renal izlem: ${rasAdlar}`, 'Kreatinin, eGFR ve serum K+ takibi önerilir.');
     }
 
     if (var_('NSAII')) {
-      if (var_('ACE_INHIBITORU') || tani('I10')) {
+      if (ras.length || tani('I10')) {
         ekle('nsaii-tansiyon', 'Yüksek', `Tansiyon ve böbrek uyarısı: ${adlar('NSAII')}`,
           'Bu ağrı kesici tansiyonunuzu yükseltebilir, tansiyon ilacınızın etkisini azaltabilir ve böbreklerinizi yorabilir. Almadan önce doktorunuza sorun.',
-          `NSAİİ + hipertansiyon / ACE inhibitörü: ${adlar('NSAII')}`,
+          `NSAİİ + hipertansiyon / ACE inhibitörü-ARB: ${adlar('NSAII')}`,
           'Kan basıncında yükselme, antihipertansif etkide azalma ve akut böbrek hasarı riski. Alternatif analjezik değerlendirilmeli.');
       }
       if (tani('J45.9')) {
         ekle('nsaii-astim', 'Orta', `Astım uyarısı: ${adlar('NSAII')}`,
           'Bazı astım hastalarında bu ilaç nefes darlığı atağı başlatabilir.',
           `NSAİİ ve astım: ${adlar('NSAII')}`, 'NSAİİ ile alevlenen solunum yolu hastalığı öyküsü sorgulanmalı.');
+      }
+      const diuretik = grupta('DIURETIK').concat(grupta('K_TUTUCU'));
+      if (ras.length && diuretik.length) {
+        const uclu = diuretik.concat(ras, grupta('NSAII')).map((i) => i.ad).join(' + ');
+        ekle('uclu-bobrek', 'Yüksek', `Üç ilaç birlikte böbreği zorlayabilir: ${adlar('NSAII')}`,
+          'İdrar söktürücü, tansiyon ilacı ve bu ağrı kesici birlikte kullanıldığında böbrekleriniz ani zarar görebilir; risk ilk haftalarda daha yüksektir. Ağrı kesiciyi almadan önce doktorunuza sorun, diğer ilaçlarınızı kendiniz bırakmayın.',
+          `Üçlü kombinasyon (diüretik + ACE inhibitörü/ARB + NSAİİ): ${uclu}`,
+          'Diüretik, ACE inhibitörü/ARB ve NSAİİ birlikteliği akut böbrek hasarı riskini artırır (Lapi ve ark., BMJ 2013;346:e8525: hız oranı 1,31 [%95 GA 1,12–1,53]; birlikte kullanımın ilk 30 gününde 1,82 [1,35–2,46]; ikili birlikteliklerde artış gösterilmedi). NSAİİ\'den kaçınılmalı ya da kreatinin/eGFR izlenmeli.'
+          + (var_('DIURETIK') ? '' : ' Çalışma diüretikleri alt sınıflara ayırmaz; spironolakton bu kurala varsayımla alındı.'));
       }
     }
 
@@ -834,10 +846,14 @@
         `Antibiyotik yönetimi: ${adlar('PENISILIN')}`, 'Bakteriyel enfeksiyon endikasyonu doğrulanmalı.');
     }
 
-    if (var_('K_TUTUCU') && (var_('ACE_INHIBITORU') || var_('POTASYUM'))) {
+    // Çevrimdışı modda kreatinin/eGFR kuralı yok; yalnızca ilaç birliktelikleri (backend eGFR ≤50'yi de sayar)
+    const kNedeni = [['ACE_INHIBITORU', 'ACE inhibitörü'], ['ARB', 'ARB'], ['POTASYUM', 'K+ takviyesi'], ['NSAII', 'NSAİİ']]
+      .filter(([g]) => var_(g)).map(([, ad]) => ad);
+    if (var_('K_TUTUCU') && kNedeni.length) {
       ekle('k-tutucu', 'Yüksek', `Potasyum uyarısı: ${adlar('K_TUTUCU')}`,
         'Diğer ilaçlarınızla birlikte kanınızdaki potasyumu tehlikeli düzeye çıkarabilir. Doktor onayı ve kan testi gerekir.',
-        `Hiperkalemi riski: ${adlar('K_TUTUCU')}`, 'ACE inhibitörü / K+ takviyesi ile birlikte ciddi hiperkalemi riski; serum K+ izlenmeli.');
+        `Hiperkalemi riski: ${adlar('K_TUTUCU')}`,
+        `Hiperkalemi riskini artıran durum: ${kNedeni.join(', ')} (spironolakton prospektüsü; eGFR 30–50'de 25 mg gün aşırı başlamak düşünülmeli). Serum K+ ve kreatinin izlenmeli.`);
     }
 
     if (var_('SECICI_OLMAYAN_BETA_BLOKER') && tani('J45.9')) {

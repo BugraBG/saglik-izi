@@ -93,7 +93,8 @@ def test_ilac_etkilesimi_ve_alerji():
     il2 = kd.ilac_listesi([], ek_ilac_idleri=["amoksisilin", "ibuprofen"])
     u2 = {x["id"] for x in kd.ilac_uyarilari(il2, ["I10", "J45.9"], ["Penisilin grubu antibiyotikler"])}
     assert {"alerji-cakisma", "antibiyotik", "nsaii-tansiyon", "nsaii-astim"} <= u2
-    assert kd.ilac_uyarilari(kd.ilac_listesi([("Metformin", "1000 mg")]), [], []) == []
+    # metformin tek başına: yalnızca eGFR izlem hatırlatması (kreatinin kaydı yok); başka uyarı yok
+    assert [x["id"] for x in kd.ilac_uyarilari(kd.ilac_listesi([("Metformin", "1000 mg")]), [], [])] == ["metformin-egfr-izlem"]
 
 
 def test_ilac_uyari_potasyum_tahlili_ile_zenginlesir():

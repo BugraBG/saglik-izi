@@ -374,20 +374,26 @@ def analiz_et(db, kisi_id: str, ek_ilaclar=(), referans: date = BUGUN) -> dict:
     tahlil_durumlari = kd.tahlil_degerlendir(tahlil_satirlari)
 
     ilac_listesi = kd.ilac_listesi(ilaclar, ek_ilaclar)
-    uyarilar = kd.ilac_uyarilari(ilac_listesi, [k for k, _ in tanilar], alerjiler, tahlil_durumlari)
+    cinsiyet = "male" if girdi.erkek else "female"
+    bobrek = kd.bobrek_islevi(tahlil_durumlari, girdi.yas, cinsiyet)
+    uyarilar = kd.ilac_uyarilari(ilac_listesi, [k for k, _ in tanilar], alerjiler, tahlil_durumlari,
+                                 yas=girdi.yas, cinsiyet=cinsiyet, referans=referans)
     tahlil_uy = kd.tahlil_uyarilari(tahlil_durumlari, girdi.tanilar)
     aile_hastaliklari = set().union(*(h for _, h in girdi.akrabalar)) if girdi.akrabalar else set()
     taramalar = kd.tarama_takvimi(
-        girdi.yas, "male" if girdi.erkek else "female", girdi.tanilar, girdi.icd_kodlari, girdi.bki, aile_hastaliklari,
+        girdi.yas, cinsiyet, girdi.tanilar, girdi.icd_kodlari, girdi.bki, aile_hastaliklari,
         {h: r["risk_ondalik"] for h, r in hastalik_riskleri.items()}, referans)
 
     tahlil_notlari = []
     if "k" in tahlil_durumlari and tahlil_durumlari["k"]["durum"] == "yuksek":
         d = tahlil_durumlari["k"]
         tahlil_notlari.append(f"Son serum potasyum {d['son']} {d['birim']} ({d['tarih']}), referans aralığının üzerinde.")
+    if bobrek and bobrek["egfr"] < 60:
+        tahlil_notlari.append(f"Son kreatinin {bobrek['kreatinin']} mg/dL ({bobrek['tarih']}): eGFR {bobrek['egfr']} "
+                              f"{bobrek['birim']} ({bobrek['kategori']}, {bobrek['yontem']}); tek ölçümdür, KBH tanısı değildir.")
     tahlil_notlari += [u["mesaj"] for u in tahlil_uy]
     ozet = kd.hekim_ozeti(
-        yas=girdi.yas, cinsiyet="male" if girdi.erkek else "female", tanilar=tanilar, aile_katiliyor=girdi.aile_katiliyor,
+        yas=girdi.yas, cinsiyet=cinsiyet, tanilar=tanilar, aile_katiliyor=girdi.aile_katiliyor,
         aile_ozeti=kd.aile_oykusu_ozeti(girdi.akrabalar), uyarilar=uyarilar, tahlil_notlari=tahlil_notlari,
         sistemler=sistemler, faktorler=faktorler, m_ogrenildi=m_ogrenildi, taramalar=taramalar)
 
@@ -412,6 +418,7 @@ def analiz_et(db, kisi_id: str, ek_ilaclar=(), referans: date = BUGUN) -> dict:
                                "Kural tabanlı gösterge; eğitim verisinde değişkenlik olmadığından model tarafından öğrenilmedi."},
         "ilac_uyarilari": uyarilar,
         "tahlil_uyarilari": tahlil_uy,
+        "bobrek_islevi": bobrek,
         "tarama_takvimi": taramalar,
         "hekim_ozeti": ozet,
         "kapsam_notu": "İlaç/alerji kuralları küçük bir demo kural setidir; uyarı çıkmaması ilacın güvenli olduğu anlamına gelmez.",

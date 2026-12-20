@@ -81,7 +81,7 @@ def gecmis_verisi(db, _test_db_dogrula):
     eksikse_uret(db)
 
 
-_DENETIM_TABLOLARI = ("hekim_islem_kaydi", "onay_gecmisi", "erisim_kaydi")
+_DENETIM_TABLOLARI = ("hekim_islem_kaydi", "onay_gecmisi", "erisim_kaydi", "acil_erisim")
 
 
 def _ozet(c):

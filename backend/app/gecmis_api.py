@@ -13,8 +13,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import denetim, gecmis
-from .gecmis_modeller import AileTedaviOnayi, HekimIslemKaydi, OnayGecmisi
+from . import acil, denetim, gecmis
+from .gecmis_modeller import AcilErisim, AileTedaviOnayi, HekimIslemKaydi, OnayGecmisi
 from .kimlik import Kimlik, hekim_zorunlu, kimlik_al, veri_yetkisi, yalniz_kendisi
 from .modeller import Kisi
 from .veritabani import oturum_al
@@ -132,12 +132,25 @@ class EngelGecmisiCikti(BaseModel):
     hekim_kodu: str | None      # hekim sicilinin SHA-256 öneki (ham sicil değil)
 
 
+class AcilErisimCikti(BaseModel):
+    doktor: str
+    sicil: str
+    gerekce: str              # acil_servis / yatis
+    gerekce_metni: str
+    amac: str                 # HL7 v3 ActReason: ETREAT / TREAT
+    politika_asimi: str       # BTG
+    baslangic: datetime
+    bitis: datetime
+    sonlandirma: datetime | None = None
+
+
 class DenetimOzeti(BaseModel):
     hekim_islemleri: list[IslemCikti]     # en yeniden eskiye, son 100
     onay_degisiklikleri: list[OnayCikti]  # en yeniden eskiye, son 100 (+ geçmişi olmayan türler için sanal ilk durum)
     # Paket 5 (yalnızca ekleme):
     engel_gecmisi: list[EngelGecmisiCikti] = []   # engel koyma/kaldırma, en yeniden eskiye, son 100
     yetkisiz_deneme_sayisi: int = 0               # hekim olmayan / kimliksiz / başka birey denemeleri (kimlik bilgisi içermez)
+    acil_erisimler: list[AcilErisimCikti] = []    # acil erişim (break-glass) beyanları, yeniden eskiye, son 100
 
 
 def _onay_cikti(o: OnayGecmisi) -> OnayCikti:
@@ -178,4 +191,7 @@ def denetim_ozeti(kisi_id: str, db: Session = Depends(oturum_al), k: Kimlik | No
         onay_degisiklikleri=[_onay_cikti(o) for o in onaylar] + _sanal_ilk_durumlar(db, kisi),
         engel_gecmisi=[EngelGecmisiCikti(eylem="engel_konuldu" if e.onay else "engel_kaldirildi", zaman=e.zaman, hekim_kodu=e.hedef)
                        for e in engeller],
-        yetkisiz_deneme_sayisi=yetkisiz)
+        yetkisiz_deneme_sayisi=yetkisiz,
+        acil_erisimler=[AcilErisimCikti(**acil.cikti(a)) for a in db.scalars(
+            select(AcilErisim).where(AcilErisim.hasta_id == kisi_id).order_by(AcilErisim.baslangic.desc(), AcilErisim.id.desc())
+            .limit(100))])

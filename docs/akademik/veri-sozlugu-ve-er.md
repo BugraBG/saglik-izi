@@ -23,6 +23,7 @@ erDiagram
     kisi ||--o{ erisim_engeli : "hasta_id"
     kisi ||--o{ erisim_kaydi : "hasta_id"
     kisi ||--o{ hekim_islem_kaydi : "hasta_id"
+    kisi ||--o{ acil_erisim : "hasta_id"
     kisi { string id PK
            string tc
            string cinsiyet
@@ -91,4 +92,5 @@ Tür gösterimi: PK birincil anahtar, FK yabancı anahtar, ? boş olabilir.
 | basvuru, ameliyat, goruntuleme_raporu | Başvuru/muayene, ameliyat, görüntüleme raporu özetleri |
 | aile_tedavi_onayi.onay | Tedavi/ilaç geçmişinin yakınların hekimine gösterilmesine **ayrı** izin |
 | onay_gecmisi | Onay değişiklikleri (yalnızca ekleme; ilk durum satırı yoktur) |
-| hekim_islem_kaydi.islem | Erişilen veri kategorisi: gecmis, aile_gecmisi, karar_destek, analiz, fhir_hasta, fhir_condition, fhir_ilac, fhir_alerji, fhir_gozlem, soyagaci; engellenenler `engellendi_` önekiyle. İçerik, sorgu parametresi kaydedilmez |
+| hekim_islem_kaydi.islem | Erişilen veri kategorisi: gecmis, aile_gecmisi, karar_destek, analiz, fhir_hasta, fhir_condition, fhir_ilac, fhir_alerji, fhir_gozlem, fhir_risk, soyagaci, acil_erisim_baslat, acil_erisim_bitir; engellenenler `engellendi_` önekiyle. İçerik, sorgu parametresi kaydedilmez |
+| acil_erisim | Acil erişim (break-glass) beyanı: hekim_sicil, doktor, hasta_id FK, gerekce (`acil_servis` / `yatis`), baslangic, bitis (en çok 12 saat sonrası), sonlandirma? (hekim erken kapattıysa). Satır silinmez, serbest metin tutulmaz; beyan süresindeki erişimler `hekim_islem_kaydi.neden = acil_erisim` ile yazılır |

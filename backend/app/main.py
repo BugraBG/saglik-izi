@@ -73,6 +73,7 @@ app.add_middleware(
 )
 
 HASTA_ARA_YOLU = "/api/hekim/hasta-ara"
+ACIL_ERISIM_YOLU = "/api/hekim/acil-erisim"
 SAGLIK_VERISI_ONEKLERI = ("/api/", "/mock/")
 
 
@@ -114,11 +115,14 @@ async def http_hatasi(request: Request, hata: StarletteHTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def dogrulama_hatasi(request: Request, hata: RequestValidationError):
-    """Hasta-ara: 422 yanıtı gönderilen değeri (T.C.) YANSITMAZ — FastAPI'nin varsayılan hata gövdesi `input` alanında
-    girdiyi geri yazar. FHIR istemcisine yalnızca parametre adlarını söyleyen OperationOutcome döner. Diğer uçların 422
-    biçimi değişmez."""
+    """Hasta-ara ve acil erişim: 422 yanıtı gönderilen değeri (T.C.) YANSITMAZ — FastAPI'nin varsayılan hata gövdesi `input`
+    alanında girdiyi geri yazar (eksik alanda gövdenin tamamını). FHIR istemcisine yalnızca parametre adlarını söyleyen
+    OperationOutcome döner. Diğer uçların 422 biçimi değişmez."""
     if request.url.path == HASTA_ARA_YOLU:
         return JSONResponse(status_code=422, content={"detail": 'Geçersiz istek: gövde {"tc": "<11 haneli numara>"} biçiminde olmalı.'})
+    if request.url.path == ACIL_ERISIM_YOLU:
+        return JSONResponse(status_code=422, content={"detail": 'Geçersiz istek: gövde {"tc": "<11 haneli numara>", '
+                                                                '"gerekce": "acil_servis" ya da "yatis"} biçiminde olmalı.'})
     if _fhir_istiyor(request):
         alanlar = sorted({str(h["loc"][-1]) for h in hata.errors() if h.get("loc")})
         metin = "Eksik ya da geçersiz parametre: " + (", ".join(alanlar) or "bilinmiyor")

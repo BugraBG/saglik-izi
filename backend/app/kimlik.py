@@ -13,13 +13,14 @@ import secrets
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import denetim, iliski, parola
+from . import acil, denetim, iliski, parola
 from .modeller import ErisimEngeli, Kisi
 from .veritabani import oturum_al
 
@@ -193,8 +194,9 @@ TC_GECERSIZ = "T.C. kimlik no 11 haneli olmalı."
 
 def veri_yetkisi(db: Session, hasta_id: str, k: Kimlik | None, islem: str | None = None) -> None:
     """Sağlık verisi kuralı: kişinin kendisi görür; hekim, hastayla AKTİF bir tedavi ilişkisi varsa VE hasta onu ENGELLEMEDİYSE görür.
-    Sıra: kimlik yok → 401 · birey: yalnızca kendisi (değişmedi) · hekim: aktif ilişki yok → 403 ('iliski_yok') · engel → 403
-    ('hasta_engelledi'; engel aktif ilişkiye rağmen engeller). İlişki bulunamazsa otomatik izin YOKTUR.
+    Sıra: kimlik yok → 401 · birey: yalnızca kendisi (değişmedi) · hekim: açık acil erişim beyanı varsa ilişki ve engele
+    bakılmadan izin (app/acil.py) · aktif ilişki yok → 403 ('iliski_yok') · engel → 403 ('hasta_engelledi'; engel aktif
+    ilişkiye rağmen engeller). İlişki bulunamazsa otomatik izin YOKTUR.
     Var olmayan hasta kimliği: ilişki sorgulanacak bir hasta yoktur; çağıran uç mevcut davranışıyla 404/boş yanıt verir
     (veri döndürülmez). Reddedilen her deneme `islem` kategorisiyle denetim kaydına yazılır; islem verilmezse 'erisim'."""
     islem = islem or "erisim"
@@ -206,6 +208,8 @@ def veri_yetkisi(db: Session, hasta_id: str, k: Kimlik | None, islem: str | None
             denetim.reddet(db, k, hasta_id, islem, "baska_birey")
             raise HTTPException(403, detail="Bu kayda erişim yetkiniz yok.")
         return
+    if acil.aktif_acil(db, k.sicil, hasta_id):
+        return      # acil erişim beyanı (Yönetmelik md. 6/2-ç/d, 6/3): ilişki ve engel uygulanmaz; erişim 'acil_erisim' ile kaydedilir
     if db.get(Kisi, hasta_id) is not None and not iliski.aktif_iliski_var_mi(db, k.sicil, hasta_id):
         denetim.reddet(db, k, hasta_id, islem, "iliski_yok")
         raise HTTPException(403, detail=ILISKI_MESAJI)
@@ -343,13 +347,14 @@ def hasta_ara(govde: HastaAra, db: Session = Depends(oturum_al), k: Kimlik | Non
     if not kisi:
         denetim.reddet(db, k, None, "hasta_ara", "tc_bulunamadi")
         raise HTTPException(404, detail=HASTA_ARA_BULUNAMADI)
-    if not iliski.aktif_iliski_var_mi(db, k.sicil, kisi.id):
+    acil_var = acil.aktif_acil(db, k.sicil, kisi.id) is not None
+    if not acil_var and not iliski.aktif_iliski_var_mi(db, k.sicil, kisi.id):
         denetim.reddet(db, k, None, "hasta_ara", "iliski_yok")
         raise HTTPException(404, detail=HASTA_ARA_BULUNAMADI)
     if kisi.vefat:
         denetim.reddet(db, k, None, "hasta_ara", "vefat")
         raise HTTPException(403, detail="Bu kayıt vefat etmiş bir kişiye ait.")
-    if db.get(ErisimEngeli, (kisi.id, k.sicil)):
+    if not acil_var and db.get(ErisimEngeli, (kisi.id, k.sicil)):
         denetim.hekim_engellendi(db, k, kisi.id, "hasta_ara")
         raise HTTPException(403, detail=ENGELLI_MESAJI)
     denetim.hekim_islemi(db, k, kisi.id, "hasta_ara")
@@ -362,3 +367,66 @@ def ben(k: Kimlik | None = Depends(kimlik_al)):
     if not k:
         raise HTTPException(401, detail="Giriş yapılmamış.")
     return {"rol": k.rol, "kisi_id": k.kisi_id, "ad": k.ad}
+
+
+# ------------------------------------------------------------------ #
+# Acil erişim (break-glass) — app/acil.py
+# ------------------------------------------------------------------ #
+class AcilErisimIstegi(BaseModel):
+    tc: str                                       # hasta_ara gibi: T.C. yalnızca POST gövdesinde
+    gerekce: Literal["acil_servis", "yatis"]      # serbest metin alınmaz
+
+
+ACIL_UYARI = ("Bu erişim hastaya bildirilir ve denetlenir; süre dolunca ya da siz kapattığınızda sona erer. Sentetik bir "
+              "akademik modeldir; gerçek acil erişim yetkisi değildir.")
+
+
+def _hekim_mi(db: Session, k: Kimlik | None, islem: str) -> None:
+    if k is None or k.rol != "hekim":
+        denetim.reddet(db, k, None, islem, "kimlik_yok" if k is None else "rol_hekim_degil")
+        raise HTTPException(403, detail="Bu işlem için hekim girişi gerekir.")
+
+
+@router.post("/api/hekim/acil-erisim")
+def acil_erisim_baslat(govde: AcilErisimIstegi, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
+    """Hekim, tedavi ilişkisi olmayan ya da kendisini engellemiş hastanın kaydını acil servis / yatış gerekçesiyle süreli açar
+    (acil.ACIL_SURE). Aktif beyan varsa aynısı döner, süre uzamaz. Yanıt: hasta kimliği ve beyan (tıbbi bilgi yok).
+    Hatalar: 403 hekim değil / vefat · 422 T.C. ya da gerekçe geçersiz · 404 numara kayıtlı değil · 429 saatlik sınır.
+    Denetim: başarı 'acil_erisim_baslat' (neden acil_erisim, hasta kimliğiyle); retler hasta kimliği OLMADAN."""
+    islem = "acil_erisim_baslat"
+    _hekim_mi(db, k, islem)
+    if acil.son_saatteki_deneme(db, k.sicil) >= acil.SAATLIK_SINIR:
+        raise HTTPException(429, detail="Bir saat içinde çok fazla acil erişim denemesi yapıldı.", headers={"Retry-After": "3600"})
+    try:
+        tc = _tc_dogrula(govde.tc)
+    except HTTPException:
+        denetim.reddet(db, k, None, islem, "tc_gecersiz")
+        raise
+    kisi = db.scalar(select(Kisi).where(Kisi.tc == tc))
+    if not kisi:
+        denetim.reddet(db, k, None, islem, "tc_bulunamadi")
+        raise HTTPException(404, detail="Bu numara sentetik kayıtlarda yok. Gerçek T.C. kimlik numarası girmeyin.")
+    if kisi.vefat:
+        denetim.reddet(db, k, None, islem, "vefat")
+        raise HTTPException(403, detail="Bu kayıt vefat etmiş bir kişiye ait.")
+    kayit = acil.baslat(db, k.sicil, k.ad, kisi.id, govde.gerekce)
+    denetim.hekim_islemi(db, k, kisi.id, islem)
+    return {**acil.cikti(kayit), "id": kisi.id, "uyari": ACIL_UYARI}
+
+
+@router.get("/api/hekim/acil-erisim")
+def acil_erisimlerim(db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
+    """Hekimin şu an açık acil erişim beyanları (yeniden eskiye)."""
+    _hekim_mi(db, k, "acil_erisim_listele")
+    return [acil.cikti(x) for x in acil.aktif_beyanlar(db, k.sicil)]
+
+
+@router.delete("/api/hekim/acil-erisim/{hasta_id}", status_code=204)
+def acil_erisim_bitir(hasta_id: str, db: Session = Depends(oturum_al), k: Kimlik | None = Depends(kimlik_al)):
+    """Hekim açık beyanını süresi dolmadan kapatır. Açık beyan yoksa 404."""
+    _hekim_mi(db, k, "acil_erisim_bitir")
+    if not acil.aktif_acil(db, k.sicil, hasta_id):
+        raise HTTPException(404, detail="Bu hasta için açık bir acil erişiminiz yok.")
+    denetim.hekim_islemi(db, k, hasta_id, "acil_erisim_bitir")
+    acil.bitir(db, k.sicil, hasta_id)
+    return Response(status_code=204)

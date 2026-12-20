@@ -189,8 +189,36 @@ class TedaviIliskisi(Base):
     )
 
 
+class AcilErisim(Base):
+    """Acil erişim (break-glass) beyanı: hekim, tedavi ilişkisi olmayan ya da kendisini engellemiş bir hastanın kaydını acil
+    servis ya da yatış gerekçesiyle SÜRESİ SINIRLI açar.
+
+    Dayanak: Kişisel Sağlık Verileri Hakkında Yönetmelik md. 6/2 (ç) yatış yapılan tesisteki hekimler taburcu olana kadar,
+    (d) acil serviste o tesisin hekimleri ilgili hizmetle sınırlı ve taburcu olana kadar erişir; md. 6/3: bu iki halde hastanın
+    güvenlik ayarı (engel) uygulanmaz. Taburcu bilgisi tutulmadığından süre üst sınırı prototip varsayımıdır (app/acil.py).
+    Gerekçe yalnızca koddur, serbest metin alınmaz (denetim kaydına sağlık bilgisi yazılmasın). Satır silinmez; hekim erken
+    kapatırsa `sonlandirma` dolar. Kayıtlar demo/test içindir; gerçek bir acil başvuruyu temsil etmez."""
+    __tablename__ = "acil_erisim"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    hekim_sicil: Mapped[str] = mapped_column(String(40))
+    doktor: Mapped[str] = mapped_column(String(120))
+    hasta_id: Mapped[str] = mapped_column(ForeignKey("kisi.id", ondelete="CASCADE"), index=True)
+    gerekce: Mapped[str] = mapped_column(String(12))                     # acil_servis / yatis
+    baslangic: Mapped[datetime] = mapped_column(DateTime)
+    bitis: Mapped[datetime] = mapped_column(DateTime)
+    sonlandirma: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("gerekce IN ('acil_servis','yatis')", name="ck_acil_erisim_gerekce"),
+        CheckConstraint("bitis > baslangic", name="ck_acil_erisim_bitis"),
+        Index("ix_acil_erisim_hekim_hasta", "hekim_sicil", "hasta_id"),
+    )
+
+
 DENETIM_TABLOLARI = [HekimIslemKaydi.__table__, OnayGecmisi.__table__]
 ILISKI_TABLOLARI = [TedaviIliskisi.__table__]      # geçmiş verisi üreticisi bu tabloyu SİLMEZ (GECMIS_TABLOLARI'nda değildir)
+ACIL_TABLOLARI = [AcilErisim.__table__]            # aynı şekilde üretici dokunmaz
 
 GECMIS_TABLOLARI = [TaniKaydi.__table__, IlacDonemi.__table__, Basvuru.__table__, Ameliyat.__table__,
                     GoruntulemeRaporu.__table__, TahlilGecmisi.__table__, AileTedaviOnayi.__table__, AlerjiKaydi.__table__]
@@ -220,7 +248,7 @@ def tablolari_olustur(engine) -> None:
     PostgreSQL'de tüm DDL tek işlemde ve `SET LOCAL lock_timeout` ile çalışır: başka bir oturum ilgili tabloyu kilitlemişse
     süresiz beklenmez; süre dolunca açık bir hata (RuntimeError) verilir, hiçbir şey değişmez. `ALTER TABLE` yalnızca
     sütun GERÇEKTEN eksikse çalışır (sütunlar varken kilit alınmaz). Veri silinmez veya değiştirilmez."""
-    tablolar = GECMIS_TABLOLARI + DENETIM_TABLOLARI + ILISKI_TABLOLARI
+    tablolar = GECMIS_TABLOLARI + DENETIM_TABLOLARI + ILISKI_TABLOLARI + ACIL_TABLOLARI
     if engine.dialect.name != "postgresql":
         Base.metadata.create_all(engine, tables=tablolar)
         return

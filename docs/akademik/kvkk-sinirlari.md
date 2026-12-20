@@ -17,7 +17,7 @@
 | Erişim kayıtları | Var (hekim işlemleri, engellenen deneme, onay değişiklikleri); değiştirilemezlik garantisi yok |
 | İlgili kişi hakları (md. 11): erişim, silme, düzeltme, taşınabilirlik | Birey kendi verisini görür ve onayı değiştirir; **sunucu tarafı silme/düzeltme/taşıma yok** |
 | Rıza/onay yönetimi | Aile onayı ve tedavi paylaşımı ayrı; `onay_gecmisi` metin sürümü (`v1-prototip`), aktör, kaynak ve kapsam taşır, ilk durum sanal/`legacy-sentetik` olarak temsil edilir. **Gerçek aydınlatma/onay metni yoktur**: `v1-prototip` yalnızca bir prototip etiketidir, KVKK'ya uygun metin değildir; eski onaylarda sürüm/aktör `legacy-unknown`, zaman boştur |
-| Veri minimizasyonu | API'de akraba kimliği/adı yok; hekim, sentetik tedavi ilişkisi olan hastanın tüm kaydını görür (P5-01; ilişki gerçek yetki değildir, break-glass yok) |
+| Veri minimizasyonu | API'de akraba kimliği/adı yok; hekim, sentetik tedavi ilişkisi olan hastanın tüm kaydını görür (P5-01; ilişki gerçek yetki değildir). Sentetik acil erişim beyanı (Yönetmelik md. 6/2 ç/d) ilişki ve engel olmadan da 12 saate kadar erişim verir; hastaya görünür, denetimde `neden = acil_erisim` (21.12) |
 | Saklama/imha | Politika yok |
 | Kimlik özetleme | `kisi.tc` düz metin (sentetik) |
 | Veri ihlali bildirimi | Süreç yok |

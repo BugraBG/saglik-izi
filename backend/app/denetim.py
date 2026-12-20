@@ -16,7 +16,9 @@ Geriye uyumluluk: eski satırlarda sonuc/neden/aktor_rol NULL'dır ve TOPLU GÜN
 
 İşlem türleri
   Başarılı erişim : gecmis, aile_gecmisi, karar_destek, analiz, hasta_ara, onay_oku_aile, onay_oku_tedavi,
-                    fhir_hasta, fhir_condition, fhir_ilac, fhir_alerji, fhir_gozlem, fhir_risk, soyagaci
+                    fhir_hasta, fhir_condition, fhir_ilac, fhir_alerji, fhir_gozlem, fhir_risk, soyagaci,
+                    acil_erisim_baslat, acil_erisim_bitir
+  Acil erişim      : beyan süresince yapılan her başarılı erişim neden = acil_erisim ile yazılır (app/acil.py)
   Hasta engeli    : "engellendi_" + yukarıdakilerden biri          (neden = hasta_engelledi)
   Diğer retler    : "reddedildi_" + kategori / hasta_ara / engel_koy / engel_kaldir / onay_yaz_aile / onay_yaz_tedavi / denetim_oku
                     (neden: kimlik_yok, rol_hekim_degil, rol_birey_degil, baska_birey, hasta_bulunamadi, tc_gecersiz,
@@ -46,12 +48,14 @@ RED_ONEKI = "reddedildi_"
 
 IZIN, RET, HATA = "izin", "ret", "hata"
 NEDENLER = ("hasta_engelledi", "kimlik_yok", "rol_hekim_degil", "baska_birey", "hasta_bulunamadi",
-            "tc_gecersiz", "tc_bulunamadi", "vefat", "hekim_bakmamis", "rol_birey_degil", "model_yok", "gecersiz_istek", "iliski_yok")
+            "tc_gecersiz", "tc_bulunamadi", "vefat", "hekim_bakmamis", "rol_birey_degil", "model_yok", "gecersiz_istek", "iliski_yok",
+            "acil_erisim")
 
 # Başarılı erişim kategorileri (frontend ve testlerle paylaşılan sözleşme)
 ERISIM_KATEGORILERI = (
     "gecmis", "aile_gecmisi", "karar_destek", "analiz", "hasta_ara", "onay_oku_aile", "onay_oku_tedavi",
     "fhir_hasta", "fhir_condition", "fhir_ilac", "fhir_alerji", "fhir_gozlem", "fhir_risk", "soyagaci",
+    "acil_erisim_baslat", "acil_erisim_bitir",
 )
 
 # Onay metni sürümü: bu bir PROTOTİP etiketidir; gerçek bir hukuki/KVKK aydınlatma metnini TEMSİL ETMEZ.
@@ -105,7 +109,8 @@ def hekim_islemi(db: Session, k, hasta_id: str, islem: str) -> HekimIslemKaydi |
     if db.get(Kisi, hasta_id) is None:
         reddet(db, k, None, islem, "hasta_bulunamadi")
         return None
-    return _yaz(db, k, hasta_id, islem, IZIN, None)
+    from . import acil
+    return _yaz(db, k, hasta_id, islem, IZIN, "acil_erisim" if acil.aktif_acil(db, k.sicil, hasta_id) else None)
 
 
 def hata_isaretle(db: Session, kayit: HekimIslemKaydi | None, neden: str) -> None:

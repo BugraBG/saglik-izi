@@ -287,7 +287,9 @@
     fhir_hasta: 'Bir hekim kimlik/özet bilgilerinizi görüntüledi.', fhir_condition: 'Bir hekim tanı kayıtlarınızı görüntüledi.',
     fhir_ilac: 'Bir hekim ilaç kayıtlarınızı görüntüledi.', fhir_alerji: 'Bir hekim alerji kayıtlarınızı görüntüledi.',
     fhir_gozlem: 'Bir hekim tahlil sonuçlarınızı görüntüledi.', soyagaci: 'Bir hekim soy ağacı bilginizi görüntüledi.',
-    fhir_risk: 'Bir hekim risk değerlendirmenizi görüntüledi.'
+    fhir_risk: 'Bir hekim risk değerlendirmenizi görüntüledi.',
+    acil_erisim_baslat: 'Bir hekim acil durum gerekçesiyle kayıtlarınıza süreli erişim açtı.',
+    acil_erisim_bitir: 'Hekim açtığı acil erişimi kapattı.'
   };
   const ENGEL_METNI = 'Engellediğiniz bir hekim kayıtlarınıza erişmeyi denedi; erişim reddedildi.';
   const ONAY_METNI = {
@@ -305,7 +307,7 @@
       ? `<ul class="list">${satirlar.slice(0, SINIR).map((s) => `<li><span>${e(s.metin)}</span><span class="muted small">${e(gun(s.zaman))}</span></li>`).join('')}</ul>`
         + (satirlar.length > SINIR ? `<p class="muted small">En yeni ${SINIR} kayıt gösteriliyor.</p>` : '')
       : '<p class="muted">Henüz kayıt yok.</p>';
-    kutu.innerHTML = `<h3>Sağlık verinize bakılması</h3>${liste(d.hekim_islemleri.map((i) => ({ metin: (String(i.islem).indexOf('engellendi_') === 0 ? ENGEL_METNI : (ISLEM_METNI[i.islem] || 'Bir hekim kaydınıza baktı.')), zaman: i.zaman })))}
+    kutu.innerHTML = `<h3>Sağlık verinize bakılması</h3>${liste(d.hekim_islemleri.map((i) => ({ metin: (String(i.islem).indexOf('engellendi_') === 0 ? ENGEL_METNI : (ISLEM_METNI[i.islem] || 'Bir hekim kaydınıza baktı.')) + (i.neden === 'acil_erisim' && String(i.islem).indexOf('acil_erisim') !== 0 ? ' (acil durum gerekçesiyle)' : ''), zaman: i.zaman })))}
       <h3>Verdiğiniz izinlerdeki değişiklikler</h3>${liste(d.onay_degisiklikleri.map((o) => ({ metin: (ONAY_METNI[o.onay_turu] || ['İzni açtınız.', 'İzni kapattınız.']).at(o.onay ? 0 : 1), zaman: o.zaman })))}`;
   }
 

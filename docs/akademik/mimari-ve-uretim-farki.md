@@ -40,7 +40,7 @@ Birey ve hekim ekranları aynı backend analizini (`tahmin.analiz_et`, `gecmis.k
 | Oturum | Bellek içi rastgele belirteç, tek süreç, 8 saat | Merkezi oturum deposu veya kısa ömürlü imzalı JWT + yenileme, iptal, tek-cihaz politikası |
 | Aktarım | HTTP | TLS 1.2+ (HSTS), sertifika yönetimi |
 | Rate limiting | Bellek içi, tek süreç (hekim girişi, e-Devlet taraması) | Ağ geçidi/WAF düzeyinde dağıtık sınırlama, anomali tespiti |
-| Erişim kontrolü | Hekim yalnızca sentetik tedavi ilişkisi olan hastaları görür (P5-01; ilişki yoksa 403, hasta engeli üstün); break-glass yok | Tedavi ilişkisi / acil erişim (break-glass) gerekçesi, rol ve kurum bazlı yetki |
+| Erişim kontrolü | Hekim yalnızca sentetik tedavi ilişkisi olan hastaları görür (P5-01; ilişki yoksa 403, hasta engeli üstün); sentetik acil erişim beyanı: kodlu gerekçe, 12 saat, hastaya görünür, HBYS teyidi ve kurumsal inceleme yok | Tedavi ilişkisi / acil erişim (break-glass) gerekçesi, rol ve kurum bazlı yetki |
 | Denetim | Eklemeli tablolar; değiştirilemezlik DB düzeyinde garanti edilmez | Değiştirilemez (WORM) günlük, merkezi SIEM, bütünlük imzası |
 | Veri depolama | Düz metin sütunlar | Alan/diski şifreleme, anahtar yönetimi (KMS), yedek şifreleme |
 | Veri silme/taşıma | Sunucu tarafı silme yok | KVKK md. 11 hakları: erişim, düzeltme, silme, taşınabilirlik akışları |

@@ -249,7 +249,7 @@
     'Hipertansiyon': 'Tansiyonunuzu düzenli ölçtürün, tuzu azaltın ve hareket edin. Değerlendirme için hekiminize danışın.'
   };
   const SADE_RISK = {
-    'Kardiyovasküler olay': 'Kalp krizi veya felç',
+    'Kardiyovasküler olay': 'Kalp krizi',
     'Tip 2 diyabet': 'Şeker hastalığı',
     'Kolorektal kanser': 'Kalın bağırsak kanseri',
     'Alerjik astım': 'Alerjiye bağlı astım',

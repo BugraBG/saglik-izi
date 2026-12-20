@@ -31,7 +31,7 @@ G_GECIS = {"kardiyovaskuler": 1.0, "diyabet": 1.0, "kolon": 1.0, "astim": 1.0, "
 # ------------------------------------------------------------------ #
 HEDEFLER = {
     "kardiyovaskuler": {
-        "ad": "Kardiyovasküler olay", "sade_ad": "Kalp krizi veya felç",
+        "ad": "Kardiyovasküler olay", "sade_ad": "Kalp krizi",
         "etiket_hastaliklari": ("kalp_krizi",),
         "tanim": "Geçirilmiş miyokard enfarktüsü öyküsü (I25.2, I21, I22) — mevcut sentetik hastalık durumu. "
                  "I25.2 'eski miyokard enfarktüsü' kodudur; gelecekteki kardiyovasküler olay insidansı DEĞİLDİR.",

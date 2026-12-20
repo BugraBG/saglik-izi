@@ -58,9 +58,10 @@ HEDEFLER = {
               "kapsam": 0,
               "toplam": {"male": .00072 * 2 * 12463 / 21172, "female": .00072 * 2 * 8709 / 21172},
               "male": [0, .05, .3, .8, 1.0], "female": [0, .05, .3, .8, 1.0]},
-    # Osteoporoz: FRACTURK, 50+ yaş E %7,5 / K %12,9 (ikincil kaynak). Yaşla artış şekli varsayım;
-    # 45-59 grubunun bir kısmı 50 altı olduğu için düşük ağırlık.
-    "osteoporoz": {"tur": "sekil", "kaynak": "FRACTURK 2012 (yaş şekli varsayım)",
+    # Osteoporoz: 50+ yaş E %7,5 / K %12,9 — TEMD Osteoporoz Kılavuzu 2025, bölüm 1.1 (FRAKTÜRK'e atıfla). FRACTURK'ün özgün
+    # yayını ve IOF Türkiye profili kadınlarda femur boynu için ~%33 bildirir; kaynaklar çelişir, TEMD rakamı kullanıldı
+    # (docs/veri-kaynaklari.md). Yaşla artış şekli varsayım; 45-59 grubunun bir kısmı 50 altı olduğu için düşük ağırlık.
+    "osteoporoz": {"tur": "sekil", "kaynak": "TEMD 2025 (FRAKTÜRK atfı; özgün yayınla çelişir), yaş şekli varsayım",
                    "kapsam": 50,
                    "toplam": {"male": .075, "female": .129},
                    "male": [0, 0, .4, 1.0, 2.0], "female": [0, 0, .4, 1.0, 2.0]},

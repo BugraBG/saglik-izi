@@ -101,7 +101,7 @@ oran = ilaç dahil / ilaçsız; uçlarda 1,12 ve 1,46, arada doğrusal. Sağlama
 |---|---|---|---|
 | Kolorektal kanser | 2024: 21.172 yeni vaka (E 12.463 / K 8.709); 5 yıllık prevalans 63.009 kişi = yüz binde 72,0 | GLOBOCAN 2024 Türkiye bilgi kartı (gco.iarc.who.int, 792-turkiye-fact-sheet.pdf) | Birincil |
 | Kolorektal kanser yaş dağılımı | 65-75 yaşta tepe; vakaların çoğu 50+ | Sağlık Bakanlığı sunumu (N. Özgül, kanser.org) | İkincil |
-| Osteoporoz (50+) | E %7,5 / K %12,9 | FRACTURK (Tüzün ve ark., Osteoporos Int 2012; 26.424 kişi) — TEMD Osteoporoz Kılavuzu 2025 ve başka yayınlarda aynı rakam | İkincil |
+| Osteoporoz (50+) | E %7,5 / K %12,9 | TEMD Osteoporoz ve Metabolik Kemik Hastalıkları Kılavuzu 2025, bölüm 1.1: "FRAKTÜRK çalışmasına göre ... osteoporoz prevalansı kadınlarda %12,9, erkeklerde ise %7,5". **Çelişki:** FRACTURK'ün özgün yayını (Tüzün ve ark., Osteoporos Int 2012; 26.424 kişi) ve IOF Türkiye profili kadınlarda femur boynu için ~%33 bildirir; erkek rakamı (~%7,5–8) uyumludur. Sentetik veride TEMD rakamı kullanıldı; osteoporoz model hedefi değildir, yalnızca aile öyküsü kodu (M80/M81) olarak girer | İkincil (çelişkili) |
 | 50 yaşında kalan ömür boyu kalça kırığı riski | E %3,5 / K %14,6 | FRACTURK özeti | İkincil |
 | Aşikar hipotiroidi | %0,1–2 | TEMD Tiroid Kılavuzu (alıntı) | İkincil |
 | Subklinik hipotiroidi | %4–8,5; 60 yaş üstü kadınlarda ~%20 | TEMD (alıntı) | İkincil |
@@ -120,7 +120,7 @@ yinelemeli oransal kalibrasyonla oturtur (aile, obezite ve sigara çarpanları o
 | Hiperlipidemi (E78.5) | Toplam STEPS (E 20,9 / K 28,5); yaş şekli Tablo 53 ortalamalarından (ortalama − 120) | Yaş şekli *türetilmiş* |
 | Geçirilmiş kalp krizi (I25.2) | STEPS Grafik 20 × 0,5 | *Varsayım:* STEPS kalp krizi + göğüs ağrısı + inmeyi birlikte sayar |
 | Kolon kanseri (C18) | Tüm nüfusta yüz binde 72; E/K oranı yeni vakalardan | Yaş şekli *varsayım* |
-| Osteoporoz (M81) | 50+ E %7,5 / K %12,9 | Yaş şekli *varsayım* |
+| Osteoporoz (M81) | 50+ E %7,5 / K %12,9 (TEMD 2025; kadın rakamı özgün FRACTURK yayınıyla çelişir, bkz. yukarı) | Yaş şekli *varsayım* |
 | Hipotiroidi (E03.9) | Yalnızca aşikar (ilaç başlanan): 15+ E %0,8 / K %3,2 (~%2) | Kadın/erkek oranı ve yaş şekli *varsayım* |
 | Aile etkisi | Anne/babada aynı hastalık varsa olasılık × 1,5–2,2 | *Varsayım* |
 | Obezite / sigara etkisi | Obez: diyabet ve tansiyon × 2, kolesterol × 1,3; sigara: kalp krizi × 2 | *Varsayım* |

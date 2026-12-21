@@ -292,11 +292,27 @@
     acil_erisim_bitir: 'Hekim açtığı acil erişimi kapattı.'
   };
   const ENGEL_METNI = 'Engellediğiniz bir hekim kayıtlarınıza erişmeyi denedi; erişim reddedildi.';
+  const RET_METNI = 'Bir hekim kayıtlarınıza erişmeyi denedi; erişim reddedildi.';
+  const HATA_METNI = 'Bir hekim kaydınızı açmak istedi; sistem hatası nedeniyle açılamadı.';
+  /** Yalnızca gerçekten açılan kayıt "görüntüledi" diye anlatılır; ret ve hata ayrı yazılır. */
+  function islemMetni(i) {
+    const islem = String(i.islem);
+    if (islem.indexOf('engellendi_') === 0) return ENGEL_METNI;
+    if (i.sonuc === 'ret' || islem.indexOf('reddedildi_') === 0) return RET_METNI;
+    if (i.sonuc === 'hata') return HATA_METNI;
+    return (ISLEM_METNI[islem] || 'Bir hekim kaydınıza baktı.') +
+      (i.neden === 'acil_erisim' && islem.indexOf('acil_erisim') !== 0 ? ' (acil durum gerekçesiyle)' : '');
+  }
   const ONAY_METNI = {
     aile_analizi: ['Aile analizine katılımı açtınız.', 'Aile analizine katılımı kapattınız.'],
     aile_tedavi: ['Tedavi geçmişinin yakınlarınızın hekimine kimliksiz gösterilmesine izin verdiniz.', 'Tedavi geçmişi paylaşımını kapattınız.']
   };
-  const gun = (z) => { const d = new Date(z); return isNaN(d) ? '' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }); };
+  // Tarihsiz satır kişinin yaptığı bir değişiklik değil, kaydın başlangıç durumudur
+  const ILK_DURUM_METNI = {
+    aile_analizi: ['Başlangıç durumu: aile analizine katılım açık.', 'Başlangıç durumu: aile analizine katılım kapalı.'],
+    aile_tedavi: ['Başlangıç durumu: tedavi geçmişi paylaşımı açık.', 'Başlangıç durumu: tedavi geçmişi paylaşımı kapalı.']
+  };
+  const gun = (z) => { if (!z) return 'Tarih kayıtlı değil'; const d = new Date(z); return isNaN(d) ? '' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }); };
   async function denetimCiz(profilId) {
     const kutu = document.getElementById('b-denetim');
     if (!kutu) return;
@@ -307,8 +323,8 @@
       ? `<ul class="list">${satirlar.slice(0, SINIR).map((s) => `<li><span>${e(s.metin)}</span><span class="muted small">${e(gun(s.zaman))}</span></li>`).join('')}</ul>`
         + (satirlar.length > SINIR ? `<p class="muted small">En yeni ${SINIR} kayıt gösteriliyor.</p>` : '')
       : '<p class="muted">Henüz kayıt yok.</p>';
-    kutu.innerHTML = `<h3>Sağlık verinize bakılması</h3>${liste(d.hekim_islemleri.map((i) => ({ metin: (String(i.islem).indexOf('engellendi_') === 0 ? ENGEL_METNI : (ISLEM_METNI[i.islem] || 'Bir hekim kaydınıza baktı.')) + (i.neden === 'acil_erisim' && String(i.islem).indexOf('acil_erisim') !== 0 ? ' (acil durum gerekçesiyle)' : ''), zaman: i.zaman })))}
-      <h3>Verdiğiniz izinlerdeki değişiklikler</h3>${liste(d.onay_degisiklikleri.map((o) => ({ metin: (ONAY_METNI[o.onay_turu] || ['İzni açtınız.', 'İzni kapattınız.']).at(o.onay ? 0 : 1), zaman: o.zaman })))}`;
+    kutu.innerHTML = `<h3>Sağlık verinize bakılması</h3>${liste(d.hekim_islemleri.map((i) => ({ metin: islemMetni(i), zaman: i.zaman })))}
+      <h3>Verdiğiniz izinlerdeki değişiklikler</h3>${liste(d.onay_degisiklikleri.map((o) => ({ metin: ((o.zaman ? ONAY_METNI : ILK_DURUM_METNI)[o.onay_turu] || ['İzni açtınız.', 'İzni kapattınız.']).at(o.onay ? 0 : 1), zaman: o.zaman })))}`;
   }
 
   root.SaglikIziGecmisUi = { hekimCiz, bireyCiz, denetimCiz };

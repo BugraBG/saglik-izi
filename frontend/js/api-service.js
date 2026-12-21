@@ -286,8 +286,15 @@
   /* ---------- Sağlık geçmişi, aile tedavi karşılaştırması, karar destek (canlıda backend; simülasyonda mock-gecmis.js) ---------- */
   const gecmisMock = () => root.SaglikIziGecmisMock || null;
   // Geçmiş verisi yoksa (örn. eski veritabanı) ekran kırılmasın: null döner ve arayüz "veri yok" der; hata mesajı korunur
+  // hastaYukle'nin aldığı geçmiş bir kez yeniden kullanılır: aynı açılış hastanın erişim kaydına iki kez yazılmasın
+  const hazirGecmis = {};
   async function gecmisGetir(id) {
     if (USE_MOCK_DATA) return gecmisMock() ? gecmisMock().gecmis(id) : null;
+    if (hazirGecmis[id]) {
+      const g = hazirGecmis[id];
+      delete hazirGecmis[id];
+      return g;
+    }
     return getir(`/api/gecmis/${encodeURIComponent(id)}`);
   }
   /** Kişinin kendi verisine kimin baktığı ve onay değişiklikleri (yalnızca kendisi). Alınamazsa null: ekran kırılmaz. */
@@ -329,22 +336,25 @@
     const q = encodeURIComponent(id);
     // [Backend bağlantısı] Katılım onayı önce sunucudan okunur (soy ağacı isteği buna göre yapılır)
     const katiliyor = await aileOnayiOku(id);
-    const [hasta, tani, ilac, alerji, aile, tahlil, analiz] = await Promise.all([
+    const [hasta, tani, ilac, alerji, aile, tahlil, analiz, gecmis] = await Promise.all([
       getir(`/mock/enabiz/fhir/Patient/${q}`),
       getir(`/mock/enabiz/fhir/Condition?patient=${q}`),
       getir(`/mock/enabiz/fhir/MedicationStatement?patient=${q}`),
       getir(`/mock/enabiz/fhir/AllergyIntolerance?patient=${q}`),
       katiliyor ? getir(`/mock/edevlet/soyagaci?patient=${q}`) : null,
       getir(`/mock/enabiz/fhir/Observation?patient=${q}`),
-      analizGetir(id, ekIlaclar(id))   // hata olursa tüm yükleme hata verir: simülasyona SESSİZCE dönülmez
+      analizGetir(id, ekIlaclar(id)),   // hata olursa tüm yükleme hata verir: simülasyona SESSİZCE dönülmez
+      getir(`/api/gecmis/${q}`).catch(() => null)   // geçmiş tabloları olmayabilir: ekran açılır, tedavi "alınamadı" görünür
     ]);
+    if (gecmis) hazirGecmis[id] = gecmis;
     D.canliKayitYukle(id, Object.assign(hastaCevir(hasta), {
       tanilar: tanilariCevir(tani),
       ilaclar: ilaclariCevir(ilac),
       alerjiler: alerjileriCevir(alerji),
       aile: aile ? aileyiCevir(aile) : [],
       canliTahliller: tahlilleriCevir(tahlil),
-      canliAnaliz: analiz
+      canliAnaliz: analiz,
+      canliTedaviler: gecmis ? gecmis.tedavi_analizi : null
     }));
     // Profil artık tarayıcıda var (kohorttan gelen kişide ilk kez burada oluşur) → onay ona yazılır
     D.aileKatilimiAyarla(id, katiliyor);

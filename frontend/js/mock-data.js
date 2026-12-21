@@ -1011,7 +1011,9 @@
     ldl:  { klinik: 'LDL-K', sade: 'kötü kolesterolünüz (LDL)', etiket: 'Kötü kolesterol (LDL)' },
     alt:  { klinik: 'ALT', sade: 'karaciğer değeriniz (ALT)', etiket: 'Karaciğer değeri (ALT)' },
     pef:  { klinik: 'PEF', sade: 'nefes üfleme gücünüz', etiket: 'Nefes üfleme gücü (PEF)' },
-    dvit: { klinik: '25(OH)D', sade: 'D vitamini düzeyiniz', etiket: 'D vitamini' }
+    dvit: { klinik: '25(OH)D', sade: 'D vitamini düzeyiniz', etiket: 'D vitamini' },
+    hba1c: { klinik: 'HbA1c', sade: 'şeker ortalamanız (HbA1c)', etiket: 'Şeker ortalaması (HbA1c)' },
+    tsh:  { klinik: 'TSH', sade: 'tiroit hormonunuz (TSH)', etiket: 'Tiroit hormonu (TSH)' }
   };
 
   const SADE_HASTALIK = {
@@ -1030,8 +1032,14 @@
    * Aynı sonucu iki dilde anlatır: klinik (hekim) ve sade (hasta).
    * Kural tabanlı şablondur; bağlı bir yapay zekâ modeli yoktur.
    */
-  function yorumOlustur(tani, tedaviler, sonuclar, akut, capraz) {
+  function yorumOlustur(tani, tedaviler, sonuclar, akut, capraz, alinamadi) {
     const sadeAd = SADE_HASTALIK[tani.kod] || tani.ad;
+    if (alinamadi) {
+      return {
+        klinik: `${tani.kod} ${tani.ad}: tedavi kaydı sunucudan alınamadı; yanıt değerlendirilemiyor.`,
+        sade: `${sadeAd} için tedavi kaydınız şu an alınamadı. Bu yüzden bir sonuç söyleyemiyoruz.`
+      };
+    }
     if (!tedaviler.length) {
       return {
         klinik: `${tani.kod} ${tani.ad}: kayıtlı tedavi yok; yanıt değerlendirilemiyor.`,
@@ -1079,6 +1087,23 @@
     return { klinik, sade };
   }
 
+  const DEGISIM_SONUCU = { olumlu: 'Olumlu', olumsuz: 'Olumsuz', yok: 'Değişim yok' };
+
+  /** Canlı mod: tanının SÜREN tedavi dönemleri, sunucunun (/api/gecmis) hesapladığı önce/son değerleriyle. */
+  function canliTedavi(bloklar, icd) {
+    const blok = bloklar.find((b) => b.icd === icd);
+    const suren = blok ? blok.donemler.filter((d) => !d.bitis) : [];
+    const t = blok && blok.izlem_testi;
+    return {
+      tedaviler: suren.map((d) => `${d.ilac}${d.doz ? ' ' + d.doz : ''}`),
+      sonuclar: !t ? [] : suren.filter((d) => DEGISIM_SONUCU[d.sonuc]).map((d) => ({
+        ilac: d.ilac, kod: t.kod, ad: t.ad, birim: t.birim, tur: 'Etkinlik', once: d.once.deger, onceTarih: d.once.tarih,
+        son: d.son.deger, sonTarih: d.son.tarih, delta: d.delta, sonuc: DEGISIM_SONUCU[d.sonuc]
+      })),
+      notlar: suren.map((d) => d.neden).filter(Boolean)
+    };
+  }
+
   function hastalikTedavileri(profilId) {
     const p = profilBul(profilId);
     const ilacSonuclari = tedaviYaniti(profilId);
@@ -1091,8 +1116,18 @@
       const notlar = [];
       const sadeNotlar = [];
       const akut = tani.kod === 'J06.9';
+      // Elle yazılmış tedavi planı yalnızca iki demo kişide var; canlıda diğer herkesin tedavisi sunucudan gelir
+      const sunucudan = !akut && !HASTALIK_TEDAVILERI[profilId] && p.canliTedaviler !== undefined;
+      const alinamadi = sunucudan && p.canliTedaviler === null;
 
-      if (akut) {
+      if (sunucudan) {
+        if (!alinamadi) {
+          const c = canliTedavi(p.canliTedaviler, tani.kod);
+          tedaviler = c.tedaviler;
+          sonuclar = c.sonuclar;
+          notlar.push(...c.notlar);
+        }
+      } else if (akut) {
         if (secim) {
           tedaviler = [ENFEKSIYON.tedaviler[secim].ad];
           sonuclar = enf;
@@ -1127,13 +1162,13 @@
         : bakilan.some((r) => r.sonuc === 'Olumlu') ? 'Olumlu' : 'Değişim yok';
 
       return {
-        kod: tani.kod, ad: tani.ad, akut, tedaviler, sonuclar, durum,
+        kod: tani.kod, ad: tani.ad, akut, tedaviler, sonuclar, durum, alinamadi,
         guvenlikUyarisi: sonuclar.some((r) => r.tur === 'Güvenlik' && r.sonuc === 'Olumsuz') ||
           notlar.some((n) => n.startsWith('Çapraz etki')),
         notlar: [...new Set(notlar)],
         sadeNotlar,
         sadeAd: SADE_HASTALIK[tani.kod] || tani.ad,
-        yorum: yorumOlustur(tani, tedaviler, sonuclar, akut, capraz),
+        yorum: yorumOlustur(tani, tedaviler, sonuclar, akut, capraz, alinamadi),
         secim: akut ? secim : null
       };
     });

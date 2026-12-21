@@ -241,7 +241,7 @@
         <h3>${hekim ? `<span class="code">${k(h.kod)}</span> ${k(h.ad)}` : k(h.sadeAd)}</h3>
         <span>${sonucRozeti(h.durum, hekim)}${h.guvenlikUyarisi ? ` <span class="badge risk-high">${hekim ? 'Güvenlik sinyali' : 'Yan etki uyarısı'}</span>` : ''}</span>
       </div>
-      <p class="small"><strong>${hekim ? 'Tedavi' : 'Kullandığınız ilaç'}:</strong> ${h.tedaviler.length ? k(h.tedaviler.join(', ')) : 'Henüz yok'}</p>
+      <p class="small"><strong>${hekim ? 'Tedavi' : 'Kullandığınız ilaç'}:</strong> ${h.tedaviler.length ? k(h.tedaviler.join(', ')) : h.alinamadi ? 'Kayıt alınamadı' : 'Henüz yok'}</p>
       ${h.akut && hekim ? `
         <fieldset class="rx">
           <legend>Tedavi uygula (simülasyon)</legend>

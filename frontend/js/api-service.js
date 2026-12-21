@@ -262,6 +262,13 @@
     return yanit.id;
   }
 
+  /* ---------- Acil erişim (break-glass): hasta engeline rağmen süreli erişim; her açış hastanın denetim kaydına yazılır ---------- */
+  /** Hasta-ara 403'ü iki nedenle döner (vefat / hasta engeli); acil erişim yalnızca engelde önerilir. */
+  const hastaEngelledi = (hata) => hata.durum === 403 && /erişiminize kapatmış/.test(hata.message);
+  const acilErisimBaslat = (tc, gerekce) => gonder('/api/hekim/acil-erisim', { tc, gerekce });
+  const acilErisimlerim = () => getir('/api/hekim/acil-erisim');
+  const acilErisimBitir = (id) => istek('DELETE', `/api/hekim/acil-erisim/${encodeURIComponent(id)}`);
+
   /* ---------- Aile analizine katılım onayı (sunucuda saklanır) ---------- */
   // [Backend bağlantısı] Onayın asıl kaydı sunucudadır; tarayıcıdaki kopya ondan güncellenir.
   async function aileOnayiOku(id) {
@@ -363,6 +370,6 @@
   root.SaglikIziApi = Object.freeze({
     canli: !USE_MOCK_DATA, hastaYukle, analizYenile, aileOnayiKaydet, gecmisGetir, denetimGetir, aileGecmisiGetir, kararDestekGetir,
     tedaviOnayiOku, tedaviOnayiKaydet, girisYap, hekimGirisi, hekimHastaAra, oturumBitti,
-    erisimOzeti, hekimiEngelle, engeliKaldir
+    erisimOzeti, hekimiEngelle, engeliKaldir, hastaEngelledi, acilErisimBaslat, acilErisimlerim, acilErisimBitir
   });
 })(window);

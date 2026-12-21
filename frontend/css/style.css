@@ -739,6 +739,8 @@ tbody tr:hover { background: #f4fafa; }
 .right { text-align: right; }
 .badge-gray { background: #e3e8ea; color: #44555a; }
 .allergy { margin: 1rem 0 0; font-weight: 750; color: var(--risk-high); }
+.allergy.yok { --c: var(--line); --bg: #f4f7f8; color: var(--muted); font-weight: 600; }
+.acil-serit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
 .ai-box { position: relative; border: 1px solid #b5e0e0; border-radius: 14px; background: linear-gradient(135deg, #eefafa, #f2f8ff); padding: 1rem 1.1rem 1rem 1.3rem; font-size: 1.02rem; }
 .ai-box::before { content: ""; position: absolute; inset: 12px auto 12px 0; width: 4px; border-radius: 2px; background: var(--grad); }
 
@@ -783,6 +785,7 @@ td.out { color: var(--risk-high); font-weight: 700; }
 .sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
 .sheet-note { color: var(--muted); font-size: 0.75rem; }
 .sheet-allergy { padding: 0.35rem 0.6rem; border: 2px solid var(--risk-high); color: var(--risk-high); font-weight: 700; }
+.sheet-allergy.yok { border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
 .sheet-cols { display: grid; gap: 0 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .write-line { height: 1.6rem; border-bottom: 1px solid #9db2b6; }
 

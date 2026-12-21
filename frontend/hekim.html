@@ -30,6 +30,10 @@
 
   <main class="dash-main">
     <section id="gorunum-ozet" hidden>
+      <div id="acil-serit" class="alert risk-mid acil-serit" role="status" hidden>
+        <p id="acil-serit-metin"></p>
+        <button type="button" class="btn btn-ghost" id="acil-bitir">Acil erişimi kapat</button>
+      </div>
       <div class="card patient">
         <div>
           <h1 id="hasta-bas"></h1>
@@ -63,7 +67,7 @@
 
       <div class="clinical two">
         <article class="card">
-          <h2>En Yüksek Riskler</h2>
+          <h2>Tanısı Olmayan Hastalık Riskleri</h2>
           <div id="h-riskler"></div>
           <div class="radar-box"><canvas id="h-radar" role="img"></canvas></div>
         </article>
@@ -141,6 +145,21 @@
         <p class="muted small">Demo numaraları: 00000000045 veya 00000000082.</p>
         <p class="muted small" id="sorgu-ipucu" hidden>Canlı modda hasta onayı istenmez: erişim, hekimin hastayla aktif (sentetik) tedavi ilişkisine bağlıdır. İlişki yoksa veya hasta sizi engellemişse erişim reddedilir; her açış hastanın erişim kaydına yazılır.</p>
         <p id="sorgu-durum" role="status"></p>
+        <form id="acil-formu" class="alert risk-mid" novalidate hidden>
+          <h3>Acil erişim</h3>
+          <p>Hasta acil serviste ya da yatıyorsa kayıtlarını 12 saat açabilirsiniz. Gerekçeniz ve baktığınız her kayıt hastanın erişim geçmişine yazılır.</p>
+          <div class="test-form">
+            <label>Gerekçe
+              <select id="acil-gerekce">
+                <option value="">Seçin</option>
+                <option value="acil_servis">Acil servis başvurusu</option>
+                <option value="yatis">Hastaneye yatış</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-ghost" id="acil-dugme">Acil erişimi aç</button>
+          </div>
+          <p class="small">Sentetik akademik modeldir; gerçek bir acil erişim yetkisi vermez.</p>
+        </form>
         <div id="onay-bekleme" class="alert risk-mid" hidden>
           <h3>Hasta onayı bekleniyor</h3>
           <p>Hasta, kendi panelinde talebi onaylayınca bilgiler açılır.</p>

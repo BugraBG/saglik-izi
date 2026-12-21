@@ -63,5 +63,14 @@ const hba1c = { kod: 'hba1c', ad: 'HbA1c', birim: '%' };
     assert.ok(h.includes('görüntüledi. (acil durum gerekçesiyle)') && !h.includes('kaydınıza baktı'));
     assert.ok(h.includes('Tarih kayıtlı değil') && h.includes('katılım kapalı') && !h.includes('1970'));
   });
-  console.log(`OK ${gecen}/4`);
+  await test('acil erişim yalnızca hasta engelinde önerilir (backend mesajıyla aynı ifade)', () => {
+    const kaynak = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'backend', 'app', 'kimlik.py'), 'utf8');
+    const engel = kaynak.match(/ENGELLI_MESAJI = "([^"]+)"/)[1];
+    delete global.SaglikIziApi;
+    require(yol('api-service.js'));
+    const f = global.SaglikIziApi.hastaEngelledi;
+    assert.ok(f({ durum: 403, message: engel }));
+    assert.ok(!f({ durum: 403, message: 'Bu kayıt vefat etmiş bir kişiye ait.' }) && !f({ durum: 500, message: engel }));
+  });
+  console.log(`OK ${gecen}/5`);
 })().catch((e) => { console.error(e); process.exit(1); });

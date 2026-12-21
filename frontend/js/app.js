@@ -1025,6 +1025,7 @@
       // Penisilin alerjisi kısa adıyla vurgulanır
       const alerji = p.alerjiler.map((a) => a.startsWith('Penisilin') ? 'Penisilin' : a).join(', ');
       $('h-alerji').textContent = alerji ? `Alerji: ${alerji}` : 'Kayıtlı alerji yok';
+      $('h-alerji').className = 'allergy alert ' + (alerji ? 'risk-high' : 'yok');   // alarm rengi yalnızca alerji varsa
 
       $('h-aile').innerHTML = dereceListesi(profilId);
 
@@ -1079,7 +1080,26 @@
       if (!profilId) return;
       ozetiCiz();
       randevulariCiz();
+      acilSeritCiz();
     };
+
+    /* ---------- Acil erişim (yalnızca canlı mod; süre ve kural sunucuda, app/acil.py) ---------- */
+    let acilTc = null;
+    function acilFormuGoster(tc) {
+      acilTc = tc;
+      $('acil-gerekce').value = '';
+      $('acil-formu').hidden = !tc;
+    }
+    async function acilSeritCiz() {
+      if (!window.SaglikIziApi.canli) return;
+      const id = profilId;
+      const beyan = (await window.SaglikIziApi.acilErisimlerim().catch(() => [])).find((b) => b.hasta_id === id);
+      $('acil-serit').hidden = !beyan;
+      if (beyan) {
+        const bitis = new Date(beyan.bitis).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+        $('acil-serit-metin').textContent = `Acil erişim açık: ${beyan.gerekce_metni}. ${bitis} saatinde kapanır. Hasta bu erişimi görür.`;
+      }
+    }
 
     /* ---------- Hasta sorgulama ve onay ---------- */
     function sorguCiz(mesaj) {
@@ -1123,8 +1143,43 @@
       $('sorgu-dugme').textContent = 'Hastayı aç';
       $('sorgu-ipucu').hidden = false;
     }
+    $('hasta-tc').addEventListener('input', () => acilFormuGoster(null));   // numara değişirse eski hastanın formu kalmasın
+    $('acil-formu').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const gerekce = $('acil-gerekce').value;
+      if (!gerekce) { sorguCiz('Acil erişim için gerekçe seçin.'); $('acil-gerekce').focus(); return; }
+      $('acil-dugme').disabled = true;
+      try {
+        const tc = acilTc;
+        await window.SaglikIziApi.acilErisimBaslat(tc, gerekce);
+        const id = await window.SaglikIziApi.hekimHastaAra(tc);
+        acilFormuGoster(null);
+        hastayiAc(id);
+      } catch (hata) {
+        sorguCiz(hata.message);
+      } finally {
+        $('acil-dugme').disabled = false;
+      }
+    });
+    $('acil-bitir').addEventListener('click', async () => {
+      try {
+        await window.SaglikIziApi.acilErisimBitir(profilId);
+      } catch (hata) {
+        if (hata.durum !== 404) { $('acil-serit-metin').textContent = 'Acil erişim kapatılamadı: ' + hata.message; return; }
+      }
+      Oturum.guncelle({ sorguMesaji: 'Acil erişim kapatıldı.' });
+      $('hasta-kapat').click();
+    });
+    /** [Backend bağlantısı] onay beklenmez; hasta doğrudan açılır (açış hastanın listesine yazılır) */
+    function hastayiAc(id) {
+      Oturum.guncelle({ hastaId: id, talepNo: null });
+      if (profilId) { location.hash = 'ozet'; location.reload(); return; }
+      sorguCiz('');
+      erisimiKontrolEt();
+    }
     $('sorgu-formu').addEventListener('submit', async (e) => {
       e.preventDefault();
+      acilFormuGoster(null);
       const tcNo = $('hasta-tc').value.trim();
       let id;
       if (window.SaglikIziApi.canli) {
@@ -1133,6 +1188,7 @@
           id = await window.SaglikIziApi.hekimHastaAra(tcNo);
         } catch (hata) {
           sorguCiz(hata.message);
+          if (window.SaglikIziApi.hastaEngelledi(hata)) acilFormuGoster(tcNo);
           return;
         }
       } else {
@@ -1140,11 +1196,7 @@
       }
       if (!id) { sorguCiz('Kayıt bulunamadı. Yalnızca demo numaralarını kullanın.'); return; }
       if (window.SaglikIziApi.canli) {
-        // [Backend bağlantısı] onay beklenmez; hasta (ilişki varsa) doğrudan açılır (açış hastanın listesine yazılır)
-        Oturum.guncelle({ hastaId: id, talepNo: null });
-        if (profilId) { location.hash = 'ozet'; location.reload(); return; }
-        sorguCiz('');
-        erisimiKontrolEt();
+        hastayiAc(id);
         return;
       }
       const o = Oturum.bilgi();
@@ -1253,7 +1305,7 @@
       </header>
       <p class="sheet-note">Sentetik veriyle hazırlanmış prototip çıktısıdır; tıbbi belge ya da teşhis değildir.</p>
       ${D.aileKatilimi(p.id) ? '' : `<p class="sheet-note">Aile analizi kapalı: riskler yalnızca kişinin kendi bilgileriyle hesaplandı.</p>`}
-      <p class="sheet-allergy">${hekim ? 'İlaç alerjisi / alerji' : 'Alerjim'}: ${k(p.alerjiler.join(', ') || 'Kayıtlı alerji yok')}</p>
+      <p class="sheet-allergy${p.alerjiler.length ? '' : ' yok'}">${hekim ? 'İlaç alerjisi / alerji' : 'Alerjim'}: ${k(p.alerjiler.join(', ') || 'Kayıtlı alerji yok')}</p>
 
       <div class="sheet-cols">
         <section>
